@@ -39,5 +39,16 @@ CLOUD_PREDICTION_TIMEOUT = 30
 # Sample times come from whichever phone or WiFi accessory uploaded the reading.
 CLOUD_CLOCK_SKEW = 60
 
+# Seconds after prediction connections start that no adapter able to make them is reported as an
+# issue. Bluetooth proxies only register once they connect to Home Assistant, which can take a
+# while after it starts.
+CONNECTABLE_GRACE = 300
+
+ISSUE_NO_CONNECTABLE_ADAPTER = "no_connectable_adapter"
+NO_CONNECTABLE_ADAPTER_URL = (
+    "https://github.com/legrego/homeassistant-combustion"
+    "#the-cooking-target-safecook-selects-and-buttons-are-unavailable"
+)
+
 SOURCE_BLUETOOTH = "bluetooth"
 SOURCE_CLOUD = "cloud"

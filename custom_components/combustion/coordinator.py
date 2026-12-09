@@ -31,10 +31,18 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
-from homeassistant.helpers.event import async_track_time_interval
+from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers.event import async_call_later, async_track_time_interval
 
 from .cloud import CloudManager
-from .const import DOMAIN, LOGGER, STALE_TIMEOUT
+from .const import (
+    CONNECTABLE_GRACE,
+    DOMAIN,
+    ISSUE_NO_CONNECTABLE_ADAPTER,
+    LOGGER,
+    NO_CONNECTABLE_ADAPTER_URL,
+    STALE_TIMEOUT,
+)
 from .device import (
     CombustionDevice,
     GaugeDevice,
@@ -105,6 +113,9 @@ class CombustionCoordinator:
         # SafeCook programs written but not yet reported, by probe serial number.
         self._pending_food_safe: dict[int, _PendingProgram] = {}
         self._food_safe_locks: dict[int, asyncio.Lock] = {}
+        self._connectable_grace_over = False
+        self._no_connectable_adapter = False
+        """Whether the issue about having no adapter that can make connections is raised."""
         self.meatnet.add_device_listener(self._async_handle_heard_device)
 
     @callback
@@ -134,6 +145,13 @@ class CombustionCoordinator:
             if self.cloud is None
             else self.cloud.async_add_listener(self._async_handle_cloud)
         )
+        cancel_grace = (
+            async_call_later(
+                self.hass, CONNECTABLE_GRACE, self._async_end_connectable_grace
+            )
+            if self.enable_predictions
+            else None
+        )
 
         @callback
         def _async_stop() -> None:
@@ -141,6 +159,10 @@ class CombustionCoordinator:
             cancel_timer()
             if cancel_cloud is not None:
                 cancel_cloud()
+            if cancel_grace is not None:
+                cancel_grace()
+            # Raised again, if it still applies, once the entry is loaded with predictions on.
+            ir.async_delete_issue(self.hass, DOMAIN, ISSUE_NO_CONNECTABLE_ADAPTER)
 
         return _async_stop
 
@@ -355,6 +377,7 @@ class CombustionCoordinator:
             return
         plan = None
         if self.repeater is not None:
+            self._async_check_connectable()
             self._async_manage_connections(self.repeater)
             # Connections start and end without any change to the probes, so controls that
             # depend on a connection check it each tick.
@@ -364,6 +387,37 @@ class CombustionCoordinator:
         self.revisions.async_tick(
             repeater=self.repeater, direct=self.predictions, plan=plan
         )
+
+    @callback
+    def _async_end_connectable_grace(self, _now: datetime) -> None:
+        self._connectable_grace_over = True
+        self._async_check_connectable()
+
+    @callback
+    def _async_check_connectable(self) -> None:
+        """Raise an issue while no adapter or proxy can make prediction connections.
+
+        Without one, predictions over Bluetooth and the controls stay unavailable, and nothing
+        else says why. Checked each tick, so the issue clears soon after a proxy connects.
+        """
+        if not self._connectable_grace_over:
+            return
+        missing = bluetooth.async_scanner_count(self.hass, connectable=True) == 0
+        if missing == self._no_connectable_adapter:
+            return
+        self._no_connectable_adapter = missing
+        if missing:
+            ir.async_create_issue(
+                self.hass,
+                DOMAIN,
+                ISSUE_NO_CONNECTABLE_ADAPTER,
+                is_fixable=False,
+                severity=ir.IssueSeverity.WARNING,
+                translation_key=ISSUE_NO_CONNECTABLE_ADAPTER,
+                learn_more_url=NO_CONNECTABLE_ADAPTER_URL,
+            )
+        else:
+            ir.async_delete_issue(self.hass, DOMAIN, ISSUE_NO_CONNECTABLE_ADAPTER)
 
     @callback
     def async_add_connection_listener(self, listener: CALLBACK_TYPE) -> CALLBACK_TYPE:
