@@ -49,6 +49,13 @@ REFUSED_RETRY_DELAY = 900
 For example, the service no longer accepts this client, or a bug in handling its responses.
 """
 
+REAUTH_REPEAT = 60
+"""Seconds between requests to sign in again, while the session is rejected.
+
+Home Assistant drops a request while a reconfigure dialog is open for the entry, so it is repeated
+until the user signs in. Requests made while one is already open are ignored.
+"""
+
 SNAPSHOT_INTERVAL = 10
 """Minimum seconds between snapshots, whatever calls for them."""
 
@@ -140,13 +147,13 @@ class CloudManager:
         """Keep a session running. Ends only by being cancelled."""
         while True:
             self._new_credentials.clear()
-            delay: float | None = INITIAL_RETRY_DELAY
+            delay: float = INITIAL_RETRY_DELAY
             try:
                 await self._async_session_until_replaced()
             except AuthenticationError as err:
                 self._async_failed(str(err), logging.WARNING)
-                self.entry.async_start_reauth(self.hass)
-                delay = None
+                await self._async_until_signed_in()
+                continue
             except CombustionCloudError as err:
                 delay = self._next_delay(err)
                 self._async_failed(
@@ -160,6 +167,15 @@ class CloudManager:
             with suppress(TimeoutError):
                 async with asyncio.timeout(delay):
                     await self._new_credentials.wait()
+
+    async def _async_until_signed_in(self) -> None:
+        """Ask the user to sign in again, until they do."""
+        while True:
+            self.entry.async_start_reauth(self.hass)
+            with suppress(TimeoutError):
+                async with asyncio.timeout(REAUTH_REPEAT):
+                    await self._new_credentials.wait()
+                    return
 
     def _next_delay(self, err: CombustionCloudError) -> float:
         """Return the seconds to wait before a new session."""

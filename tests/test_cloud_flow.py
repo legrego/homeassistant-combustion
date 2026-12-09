@@ -1,6 +1,8 @@
 """Linking, unlinking, and signing in again to a MeatNet Cloud account."""
 
+import asyncio
 from contextlib import suppress
+from unittest.mock import patch
 
 import pytest
 from combustion_cloud import (
@@ -15,12 +17,14 @@ from homeassistant.config_entries import SOURCE_REAUTH, ConfigEntryState
 from homeassistant.const import CONF_EMAIL, CONF_PASSWORD
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType, UnknownFlow
+from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.combustion.const import (
     CONF_CLOUD,
     CONF_ENABLE_PREDICTIONS,
     CONF_REFRESH_TOKEN,
     DOMAIN,
+    MEATNET_UNIQUE_ID,
 )
 from tests.test_init import setup_entry
 from tests.utils.cloud_utils import (
@@ -33,6 +37,7 @@ from tests.utils.cloud_utils import (
     tokens,
 )
 
+CLOUD_MODULE = "custom_components.combustion.cloud"
 SIGN_IN = {CONF_EMAIL: EMAIL, CONF_PASSWORD: PASSWORD}
 
 ERRORS = [
@@ -47,14 +52,9 @@ ERRORS = [
 ]
 
 
-async def open_options(hass: HomeAssistant, entry, step: str) -> dict:
-    """Open one step of the options."""
-    result = await hass.config_entries.options.async_init(entry.entry_id)
-    assert result["type"] is FlowResultType.MENU
-    assert result["menu_options"] == ["predictions", step]
-    result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {"next_step_id": step}
-    )
+async def open_reconfigure(hass: HomeAssistant, entry, step: str) -> dict:
+    """Open the reconfigure dialog, which links or unlinks the account."""
+    result = await entry.start_reconfigure_flow(hass)
     assert result["type"] is FlowResultType.FORM
     assert result["step_id"] == step
     return result
@@ -79,8 +79,8 @@ async def test_link(hass: HomeAssistant, cloud: FakeCloud) -> None:
         entry, options={CONF_ENABLE_PREDICTIONS: True}
     )
     await hass.async_block_till_done()
-    result = await open_options(hass, entry, "link_cloud")
-    result = await hass.config_entries.options.async_configure(
+    result = await open_reconfigure(hass, entry, "link_cloud")
+    result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {**SIGN_IN, CONF_EMAIL: f" {EMAIL} "}
     )
     assert result["type"] is FlowResultType.ABORT
@@ -108,20 +108,16 @@ async def test_link_errors(
 ) -> None:
     """Failures are explained, link nothing, and can be retried."""
     entry = await setup_entry(hass)
-    result = await open_options(hass, entry, "link_cloud")
+    result = await open_reconfigure(hass, entry, "link_cloud")
     cloud.failures[method] = [failure]
-    result = await hass.config_entries.options.async_configure(
-        result["flow_id"], SIGN_IN
-    )
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], SIGN_IN)
     assert result["type"] is FlowResultType.FORM
     assert result["errors"] == {"base": error}
     assert entry.data == {}
     assert cloud.clients[0].closed
     assert PASSWORD not in caplog.text
 
-    result = await hass.config_entries.options.async_configure(
-        result["flow_id"], SIGN_IN
-    )
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], SIGN_IN)
     assert result["reason"] == "cloud_linked"
     await settle_hass(hass)
     assert entry.data == CLOUD_DATA
@@ -133,8 +129,8 @@ async def test_link_blank(
 ) -> None:
     """Blank credentials are rejected without asking the service."""
     entry = await setup_entry(hass)
-    result = await open_options(hass, entry, "link_cloud")
-    result = await hass.config_entries.options.async_configure(
+    result = await open_reconfigure(hass, entry, "link_cloud")
+    result = await hass.config_entries.flow.async_configure(
         result["flow_id"], SIGN_IN | blank
     )
     assert result["errors"] == {"base": "invalid_auth"}
@@ -144,11 +140,9 @@ async def test_link_blank(
 async def test_link_twice(hass: HomeAssistant, cloud: FakeCloud) -> None:
     """A second dialog that signs in to the same account replaces the session in use."""
     entry = await setup_entry(hass)
-    first = await open_options(hass, entry, "link_cloud")
-    second = await open_options(hass, entry, "link_cloud")
-    result = await hass.config_entries.options.async_configure(
-        first["flow_id"], SIGN_IN
-    )
+    first = await open_reconfigure(hass, entry, "link_cloud")
+    second = await open_reconfigure(hass, entry, "link_cloud")
+    result = await hass.config_entries.flow.async_configure(first["flow_id"], SIGN_IN)
     assert result["reason"] == "cloud_linked"
     await settle_hass(hass)
     await cloud.connect()
@@ -156,9 +150,7 @@ async def test_link_twice(hass: HomeAssistant, cloud: FakeCloud) -> None:
     (session,) = [client for client in cloud.clients if client.on_token_update]
 
     cloud.login_tokens = tokens("second-token")
-    result = await hass.config_entries.options.async_configure(
-        second["flow_id"], SIGN_IN
-    )
+    result = await hass.config_entries.flow.async_configure(second["flow_id"], SIGN_IN)
     assert result["reason"] == "cloud_linked"
     await settle_hass(hass)
     assert cloud.resumed == [REFRESH_TOKEN, "second-token"]
@@ -171,19 +163,51 @@ async def test_link_twice(hass: HomeAssistant, cloud: FakeCloud) -> None:
 
 
 async def test_link_after_rejection(hass: HomeAssistant, cloud: FakeCloud) -> None:
-    """A second dialog that signs in also withdraws a request to sign in again."""
+    """A second dialog that signs in replaces a session rejected while it was open."""
     entry = await setup_entry(hass)
-    first = await open_options(hass, entry, "link_cloud")
-    second = await open_options(hass, entry, "link_cloud")
+    first = await open_reconfigure(hass, entry, "link_cloud")
+    second = await open_reconfigure(hass, entry, "link_cloud")
     cloud.failures["resume"] = [AuthenticationError("Rejected")]
-    await hass.config_entries.options.async_configure(first["flow_id"], SIGN_IN)
+    await hass.config_entries.flow.async_configure(first["flow_id"], SIGN_IN)
     await settle_hass(hass)
-    assert hass.config_entries.flow.async_progress_by_handler(DOMAIN)
+    # Home Assistant doesn't ask to sign in again while a reconfigure dialog is open.
+    assert not list(entry.async_get_active_flows(hass, {SOURCE_REAUTH}))
 
     cloud.login_tokens = tokens("second-token")
-    await hass.config_entries.options.async_configure(second["flow_id"], SIGN_IN)
+    await hass.config_entries.flow.async_configure(second["flow_id"], SIGN_IN)
     await settle_hass(hass)
     assert not hass.config_entries.flow.async_progress_by_handler(DOMAIN)
+    await cloud.connect()
+    assert entry.runtime_data.cloud.connected
+
+
+async def test_reauth_after_reconfigure_closes(
+    hass: HomeAssistant, cloud: FakeCloud
+) -> None:
+    """A session rejected while a reconfigure dialog is open asks to sign in once it closes."""
+    entry = MockConfigEntry(domain=DOMAIN, unique_id=MEATNET_UNIQUE_ID, data=CLOUD_DATA)
+    entry.add_to_hass(hass)
+    dialog = await open_reconfigure(hass, entry, "unlink_cloud")
+    cloud.failures["resume"] = [AuthenticationError("Rejected")]
+    with patch(f"{CLOUD_MODULE}.REAUTH_REPEAT", 0.05):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await settle_hass(hass)
+        assert not list(entry.async_get_active_flows(hass, {SOURCE_REAUTH}))
+
+        hass.config_entries.flow.async_abort(dialog["flow_id"])
+        await asyncio.sleep(0.1)
+        await settle_hass(hass)
+        (flow,) = list(entry.async_get_active_flows(hass, {SOURCE_REAUTH}))
+
+        # Asking again while the request is open adds no other.
+        await asyncio.sleep(0.1)
+        await settle_hass(hass)
+        assert [flow] == list(entry.async_get_active_flows(hass, {SOURCE_REAUTH}))
+
+    cloud.login_tokens = tokens("second-token")
+    result = await hass.config_entries.flow.async_configure(flow["flow_id"], SIGN_IN)
+    assert result["reason"] == "reauth_successful"
+    await settle_hass(hass)
     await cloud.connect()
     assert entry.runtime_data.cloud.connected
 
@@ -192,9 +216,9 @@ async def test_unlink(hass: HomeAssistant, cloud: FakeCloud) -> None:
     """Unlinking forgets the session and disconnects."""
     entry = await setup_entry(hass, data={"devices": [], **CLOUD_DATA})
     await cloud.connect()
-    result = await open_options(hass, entry, "unlink_cloud")
+    result = await open_reconfigure(hass, entry, "unlink_cloud")
     assert result["description_placeholders"] == {"email": EMAIL}
-    result = await hass.config_entries.options.async_configure(result["flow_id"], {})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "cloud_unlinked"
     await settle_hass(hass)
@@ -207,8 +231,8 @@ async def test_unlink(hass: HomeAssistant, cloud: FakeCloud) -> None:
 async def test_unlink_after_rejection(hass: HomeAssistant, cloud: FakeCloud) -> None:
     """Unlinking also withdraws a request to sign in again."""
     entry, _ = await open_reauth(hass, cloud)
-    result = await open_options(hass, entry, "unlink_cloud")
-    await hass.config_entries.options.async_configure(result["flow_id"], {})
+    result = await open_reconfigure(hass, entry, "unlink_cloud")
+    await hass.config_entries.flow.async_configure(result["flow_id"], {})
     await settle_hass(hass)
     assert not hass.config_entries.flow.async_progress_by_handler(DOMAIN)
     assert entry.data == {}
@@ -218,12 +242,10 @@ async def test_unlink_after_rejection(hass: HomeAssistant, cloud: FakeCloud) -> 
 async def test_unlink_twice(hass: HomeAssistant, cloud: FakeCloud) -> None:
     """A second dialog for unlinking has nothing left to do."""
     entry = await setup_entry(hass, data=CLOUD_DATA)
-    first = await open_options(hass, entry, "unlink_cloud")
-    second = await open_options(hass, entry, "unlink_cloud")
+    first = await open_reconfigure(hass, entry, "unlink_cloud")
+    second = await open_reconfigure(hass, entry, "unlink_cloud")
     for result in (first, second):
-        result = await hass.config_entries.options.async_configure(
-            result["flow_id"], {}
-        )
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
         assert result["reason"] == "cloud_unlinked"
     await settle_hass(hass)
     assert entry.data == {}

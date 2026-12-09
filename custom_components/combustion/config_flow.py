@@ -15,7 +15,6 @@ from combustion_cloud import (
 )
 from homeassistant.components.bluetooth import BluetoothServiceInfoBleak
 from homeassistant.config_entries import (
-    SOURCE_REAUTH,
     ConfigEntry,
     ConfigFlow,
     ConfigFlowResult,
@@ -92,7 +91,7 @@ class CombustionFlowHandler(ConfigFlow, domain=DOMAIN):
     @staticmethod
     @callback
     def async_get_options_flow(config_entry: ConfigEntry) -> CombustionOptionsFlow:
-        """Offer optional prediction connections, and a MeatNet Cloud account."""
+        """Offer optional prediction connections."""
         return CombustionOptionsFlow()
 
     async def async_step_bluetooth(
@@ -163,39 +162,13 @@ class CombustionFlowHandler(ConfigFlow, domain=DOMAIN):
             errors=errors,
         )
 
-
-class CombustionOptionsFlow(OptionsFlow):
-    """Configure cooking predictions and a MeatNet Cloud account, both optional."""
-
-    async def async_step_init(
+    async def async_step_reconfigure(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Choose what to configure."""
-        linked = CONF_CLOUD in self.config_entry.data
-        return self.async_show_menu(
-            step_id="init",
-            menu_options=["predictions", "unlink_cloud" if linked else "link_cloud"],
-        )
-
-    async def async_step_predictions(
-        self, user_input: dict[str, Any] | None = None
-    ) -> ConfigFlowResult:
-        """Enable or disable prediction connections."""
-        if user_input is not None:
-            return self.async_create_entry(data=user_input)
-        return self.async_show_form(
-            step_id="predictions",
-            data_schema=vol.Schema(
-                {
-                    vol.Optional(
-                        CONF_ENABLE_PREDICTIONS,
-                        default=self.config_entry.options.get(
-                            CONF_ENABLE_PREDICTIONS, False
-                        ),
-                    ): bool,
-                }
-            ),
-        )
+        """Link a MeatNet Cloud account, or unlink the one that is linked."""
+        if CONF_CLOUD in self._get_reconfigure_entry().data:
+            return await self.async_step_unlink_cloud()
+        return await self.async_step_link_cloud()
 
     async def async_step_link_cloud(
         self, user_input: dict[str, Any] | None = None
@@ -205,13 +178,14 @@ class CombustionOptionsFlow(OptionsFlow):
         if user_input is not None:
             account, error = await _async_try_sign_in(self.hass, user_input)
             if account is not None:
-                entry = self.config_entry
-                self._async_update_data({**entry.data, CONF_CLOUD: account})
-                # Only needed if another dialog had linked the same account, as the entry isn't
-                # reloaded then.
-                for flow in entry.async_get_active_flows(self.hass, {SOURCE_REAUTH}):
-                    self.hass.config_entries.flow.async_abort(flow["flow_id"])
-                return self.async_abort(reason="cloud_linked")
+                # The update listener reloads the entry if the linked account changed, and
+                # otherwise replaces the session. Home Assistant doesn't ask to sign in again while
+                # this dialog is open, so no such request is left behind.
+                return self.async_update_and_abort(
+                    self._get_reconfigure_entry(),
+                    data_updates={CONF_CLOUD: account},
+                    reason="cloud_linked",
+                )
             errors["base"] = error or "unknown"
         return self.async_show_form(
             step_id="link_cloud",
@@ -223,7 +197,7 @@ class CombustionOptionsFlow(OptionsFlow):
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Confirm unlinking the account."""
-        entry = self.config_entry
+        entry = self._get_reconfigure_entry()
         if (linked := entry.data.get(CONF_CLOUD)) is None:  # By another dialog.
             return self.async_abort(reason="cloud_unlinked")
         if user_input is None:
@@ -231,16 +205,34 @@ class CombustionOptionsFlow(OptionsFlow):
                 step_id="unlink_cloud",
                 description_placeholders={"email": linked[CONF_EMAIL]},
             )
-        self._async_update_data(
-            {key: value for key, value in entry.data.items() if key != CONF_CLOUD}
+        # The update listener reloads the entry, which also withdraws any request to sign in
+        # again.
+        return self.async_update_and_abort(
+            entry,
+            data={key: value for key, value in entry.data.items() if key != CONF_CLOUD},
+            reason="cloud_unlinked",
         )
-        return self.async_abort(reason="cloud_unlinked")
 
-    @callback
-    def _async_update_data(self, data: Mapping[str, Any]) -> None:
-        """Change the linked account.
 
-        If a different account, or none, is now linked, the update listener reloads the entry,
-        which also withdraws any request to sign in again.
-        """
-        self.hass.config_entries.async_update_entry(self.config_entry, data=data)
+class CombustionOptionsFlow(OptionsFlow):
+    """Turn prediction connections on or off."""
+
+    async def async_step_init(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Enable or disable prediction connections."""
+        if user_input is not None:
+            return self.async_create_entry(data=user_input)
+        return self.async_show_form(
+            step_id="init",
+            data_schema=vol.Schema(
+                {
+                    vol.Optional(
+                        CONF_ENABLE_PREDICTIONS,
+                        default=self.config_entry.options.get(
+                            CONF_ENABLE_PREDICTIONS, False
+                        ),
+                    ): bool,
+                }
+            ),
+        )

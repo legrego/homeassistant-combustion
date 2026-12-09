@@ -40,12 +40,12 @@ One setup covers every Combustion device in range. New devices are added automat
 
 ## Configuration
 
-No address, account, or credentials are required. The integration listens for advertisements through Home Assistant's Bluetooth integration. Two things are optional, under **Settings > Devices & services > Combustion > Configure**:
+No address, account, or credentials are required. The integration listens for advertisements through Home Assistant's Bluetooth integration. Two things are optional, both under **Settings > Devices & services > Combustion**:
 
-Option | Description
--- | --
-Cooking predictions and SafeCook | Connects over Bluetooth for [predictions](#cooking-predictions), SafeCook, and cooking targets. Off by default.
-Link a MeatNet Cloud account | Signs in with an email and password, to show [linked probes](#meatnet-cloud) that are out of Bluetooth range. Nothing is linked by default.
+Option | Where | Description
+-- | -- | --
+Cooking predictions and SafeCook | **Configure** | Connects over Bluetooth for [predictions](#cooking-predictions), SafeCook, and cooking targets. Off by default.
+MeatNet Cloud account | **Reconfigure**, in the three-dot menu | Signs in with an email and password, to show [linked probes](#meatnet-cloud) that are out of Bluetooth range. Nothing is linked by default.
 
 See [Supported functions](#supported-functions) for the entities each option adds, and the integration's action.
 
@@ -115,7 +115,7 @@ When cooking predictions are on, their connections also read versions. Otherwise
 
 ## Cooking predictions
 
-Cooking predictions are optional and disabled by default. Open **Settings > Devices & services > Combustion > Configure**, select **Cooking predictions and SafeCook**, and enable **Enable cooking predictions and SafeCook**. The integration reloads and adds, for each probe, a cooking target temperature you can set, a button to cancel it, time remaining and prediction status sensors, and [SafeCook sensors and controls](#safecook-food-safety). Disabling the option releases the connections and removes these entities, other than sensors that a linked [MeatNet Cloud account](#meatnet-cloud) also provides.
+Cooking predictions are optional and disabled by default. Open **Settings > Devices & services > Combustion > Configure**, and enable **Enable cooking predictions and SafeCook**. The integration reloads and adds, for each probe, a cooking target temperature you can set, a button to cancel it, time remaining and prediction status sensors, and [SafeCook sensors and controls](#safecook-food-safety). Disabling the option releases the connections and removes these entities, other than sensors that a linked [MeatNet Cloud account](#meatnet-cloud) also provides.
 
 This requires a Bluetooth adapter or proxy that supports active connections. Existing passive temperature sensors continue to work without connections.
 
@@ -207,11 +207,11 @@ Combustion doesn't document the service, so they can change it without notice. B
 
 ### Linking an account
 
-Open **Settings > Devices & services > Combustion > Configure**, select **Link a MeatNet Cloud account**, and sign in with the email and password of your Combustion app account. That is separate from a Combustion store account, and Google and Apple sign-in aren't supported. The integration stores the email, an account ID, and a token that keeps it signed in. It doesn't store the password.
+Open **Settings > Devices & services > Combustion**, choose **Reconfigure** from the three-dot menu, and sign in with the email and password of your Combustion app account. That is separate from a Combustion store account, and Google and Apple sign-in aren't supported. The integration stores the email, an account ID, and a token that keeps it signed in. It doesn't store the password.
 
 Every probe linked to the account then appears, even before Bluetooth has heard it. Probes that haven't been used recently show as unavailable. Each probe has one device and one set of entities, whichever source reports it, so history continues. Probes also get the time remaining, prediction status, and SafeCook sensors, whether or not cooking predictions are enabled over Bluetooth.
 
-If the service stops accepting the account, Home Assistant asks you to sign in again. To stop using it, select **Unlink the MeatNet Cloud account** in the same place. Devices are kept, and entities that only the cloud provides are removed.
+If the service stops accepting the account, Home Assistant asks you to sign in again. To stop using it, choose **Reconfigure** again, and confirm unlinking the account. Devices are kept, and entities that only the cloud provides are removed.
 
 ### Which source is used
 
@@ -361,7 +361,7 @@ A device becomes unavailable after 2 minutes without being heard. Home Assistant
 
 They need a Bluetooth connection that reaches the probe. MeatNet Cloud can't send commands.
 
-- Turn on [cooking predictions](#cooking-predictions) in the integration's options.
+- Turn on [cooking predictions](#cooking-predictions) in the integration's options, under **Configure**.
 - Make sure an adapter or proxy that supports active connections is in range of the probe or a repeater. Passive proxies only read advertisements. With only passive ones, these entities stay unavailable, and after 5 minutes Home Assistant reports it under **Settings > Repairs**. That repair clears itself once an adapter or proxy can make connections.
 - Each probe accepts three connections at a time, shared with the Combustion app on each phone and with Displays. If they are all in use and no repeater is in range, close the app on a phone, or bring a repeater into range so that one connection covers every probe.
 - Failed connections are retried after at least a minute, so allow a little time after fixing the cause.
@@ -412,6 +412,7 @@ Upgrading from earlier versions keeps your existing probe entities, their entity
 - Entity names use sentence case, for example "Core temperature".
 - The battery sensor moves to the device's **Diagnostic** section.
 - The `raw_advertisement_bytes` attribute on temperature sensors has been removed.
+- Linking and unlinking a MeatNet Cloud account moved from **Configure** to **Reconfigure**, in the integration's three-dot menu. A linked account stays linked.
 
 ## Contributions are welcome!
 

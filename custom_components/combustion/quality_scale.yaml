@@ -16,7 +16,7 @@ rules:
     comment: Shared Bluetooth handling is in coordinator.py, the MeatNet Cloud connection is in cloud.py, the devices entities read from, whichever source reports them, are in device.py, and the base entity is in entity.py.
   config-flow:
     status: done
-    comment: Manual setup and Bluetooth discovery share a confirmation flow. An options flow enables prediction connections, which also set and cancel cooking targets, and links an optional MeatNet Cloud account. Only the session's refresh token, email, and account ID are stored.
+    comment: Manual setup and Bluetooth discovery share a confirmation flow. An options flow enables prediction connections, which also set and cancel cooking targets. A reconfigure flow links and unlinks an optional MeatNet Cloud account. Only the session's refresh token, email, and account ID are stored.
   config-flow-test-coverage:
     status: done
     comment: Tests cover setup, discovery, invalid advertisements, duplicate entries, linking and unlinking a cloud account, and reauthentication. CI requires 100% line and branch coverage of config_flow.py.
@@ -160,7 +160,9 @@ rules:
   icon-translations:
     status: done
     comment: icons.json gives icons to the controls, the enum sensors and each of their states, the select options, the log reduction sensors, and the configure_safecook action. Entities named after a device class keep its icon. Tests check that every translated state and action has an icon, and that Home Assistant loads them.
-  reconfiguration-flow: todo
+  reconfiguration-flow:
+    status: done
+    comment: The reconfigure flow links a MeatNet Cloud account, or unlinks the one that is linked, which are the only settings the entry's data holds. The options flow only holds the predictions option. Tests cover linking, unlinking, errors, and dialogs open at the same time.
   repair-issues:
     status: done
     comment: With predictions on, a warning issue is raised when no Bluetooth adapter or proxy can make connections, after 5 minutes for proxies to connect at startup. It clears itself once one can, or when predictions are turned off or the entry is unloaded. Expired MeatNet Cloud sessions use the reauthentication flow instead.
