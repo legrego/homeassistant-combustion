@@ -157,7 +157,9 @@ rules:
   exception-translations:
     status: done
     comment: Every HomeAssistantError and ServiceValidationError raised for actions and controls uses a translation key in translations/en.json.
-  icon-translations: todo
+  icon-translations:
+    status: done
+    comment: icons.json gives icons to the controls, the enum sensors and each of their states, the select options, the log reduction sensors, and the configure_safecook action. Entities named after a device class keep its icon. Tests check that every translated state and action has an icon, and that Home Assistant loads them.
   reconfiguration-flow: todo
   repair-issues: todo
   stale-devices:

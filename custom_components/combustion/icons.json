@@ -1,0 +1,97 @@
+{
+  "entity": {
+    "button": {
+      "food_safety_off": {
+        "default": "mdi:shield-off-outline"
+      },
+      "food_safety_reset": {
+        "default": "mdi:shield-refresh-outline"
+      },
+      "prediction_cancel": {
+        "default": "mdi:timer-cancel-outline"
+      }
+    },
+    "select": {
+      "food_safety_product": {
+        "default": "mdi:food-drumstick",
+        "state": {
+          "simplified_default": "mdi:food",
+          "simplified_any_poultry": "mdi:food-drumstick",
+          "simplified_beef_cuts": "mdi:cow",
+          "simplified_pork_cuts": "mdi:pig",
+          "simplified_veal_cuts": "mdi:cow",
+          "simplified_lamb_cuts": "mdi:sheep",
+          "simplified_ground_meats": "mdi:hamburger",
+          "simplified_ham_fresh_or_smoked": "mdi:pig",
+          "simplified_ham_cooked_and_reheated": "mdi:pig",
+          "simplified_eggs": "mdi:egg",
+          "simplified_fish_and_shellfish": "mdi:fish",
+          "simplified_leftovers": "mdi:food-takeout-box",
+          "simplified_casseroles": "mdi:pot-steam",
+          "integrated_poultry": "mdi:food-drumstick",
+          "integrated_meats": "mdi:food-steak",
+          "integrated_meats_ground": "mdi:hamburger",
+          "integrated_poultry_ground": "mdi:food-drumstick-outline",
+          "integrated_seafood": "mdi:fish",
+          "integrated_seafood_ground": "mdi:fish",
+          "integrated_dairy_milk": "mdi:cup",
+          "integrated_other": "mdi:food",
+          "integrated_seafood_stuffed": "mdi:fish",
+          "integrated_eggs": "mdi:egg",
+          "integrated_eggs_yolk": "mdi:egg-outline",
+          "integrated_eggs_white": "mdi:egg-outline",
+          "integrated_dairy_creams": "mdi:cup",
+          "integrated_dairy_ice_cream_mix": "mdi:ice-cream",
+          "integrated_custom": "mdi:cog-outline"
+        }
+      },
+      "food_safety_serving": {
+        "default": "mdi:silverware-fork-knife",
+        "state": {
+          "served_immediately": "mdi:silverware-fork-knife",
+          "cooked_and_chilled": "mdi:fridge-outline"
+        }
+      }
+    },
+    "sensor": {
+      "data_source": {
+        "default": "mdi:swap-horizontal",
+        "state": {
+          "bluetooth": "mdi:bluetooth",
+          "cloud": "mdi:cloud-outline"
+        }
+      },
+      "food_safety": {
+        "default": "mdi:shield-outline",
+        "state": {
+          "off": "mdi:shield-off-outline",
+          "not_safe": "mdi:shield-alert-outline",
+          "safe": "mdi:shield-check",
+          "safety_impossible": "mdi:shield-remove-outline"
+        }
+      },
+      "food_safety_log_reduction": {
+        "default": "mdi:bacteria-outline"
+      },
+      "food_safety_target_log_reduction": {
+        "default": "mdi:bullseye-arrow"
+      },
+      "prediction_status": {
+        "default": "mdi:timer-sand",
+        "state": {
+          "idle": "mdi:timer-off-outline",
+          "probe_not_inserted": "mdi:thermometer-probe-off",
+          "probe_inserted": "mdi:thermometer-probe",
+          "warming": "mdi:thermometer-chevron-up",
+          "predicting": "mdi:timer-sand",
+          "ready": "mdi:check-circle-outline"
+        }
+      }
+    }
+  },
+  "services": {
+    "configure_safecook": {
+      "service": "mdi:shield-edit-outline"
+    }
+  }
+}
