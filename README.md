@@ -47,13 +47,59 @@ Option | Description
 Cooking predictions and SafeCook | Connects over Bluetooth for [predictions](#cooking-predictions), SafeCook, and cooking targets. Off by default.
 Link a MeatNet Cloud account | Signs in with an email and password, to show [linked probes](#meatnet-cloud) that are out of Bluetooth range. Nothing is linked by default.
 
-The integration provides sensor and binary sensor entities, and, with cooking predictions on, a cooking target number and a cancel button. It does not define its own actions, triggers, or conditions; use the entities with Home Assistant's standard triggers, conditions, and actions, such as `number.set_value` and `button.press`.
+See [Supported functions](#supported-functions) for the entities each option adds, and the integration's action.
 
 ## Supported devices
 
 This integration reads data from Combustion's [Predictive Thermometer](https://combustion.inc/products/predictive-thermometer) and Giant Grill Gauge.
 
-It can hear a probe directly, or through a MeatNet repeater such as the [Range-Extending Booster](https://combustion.inc/products/long-range-predictive-thermometer), [Range-Extending Display](https://combustion.inc/products/range-extending-display), or Giant Grill Gauge. When both are available, it uses the probe's own advertisements.
+It can hear a probe directly, or through a MeatNet repeater such as the [Range-Extending Booster](https://combustion.inc/products/long-range-predictive-thermometer), [Range-Extending Display](https://combustion.inc/products/range-extending-display), Engine, or Giant Grill Gauge. When both are available, it uses the probe's own advertisements. Repeaters other than the Giant Grill Gauge don't get devices or entities of their own.
+
+SafeCook needs probe firmware that supports it. Older firmware reports no SafeCook data and rejects SafeCook commands.
+
+## Supported functions
+
+### Predictive Thermometer
+
+Entity | Type | Notes
+-- | -- | --
+Core temperature, Surface temperature, Ambient temperature | Sensor | The probe's virtual sensors. The `thermistor_id` attribute says which thermistor each reads from.
+Instant read temperature | Sensor | Unknown unless the probe is in instant read mode.
+Temperature 1 to Temperature 8 | Sensor | Each thermistor. Disabled by default.
+Battery | Binary sensor | On when the battery is low. Diagnostic.
+RSSI | Sensor | Signal strength of the probe's own advertisements. Diagnostic, disabled by default.
+Cooking time remaining, Cooking prediction status | Sensor | With [cooking predictions](#cooking-predictions) on, or a [MeatNet Cloud account](#meatnet-cloud) linked.
+Food safety, Food safety threshold temperature, Time above food safety threshold, Food safety log reduction, Food safety target log reduction | Sensor | [SafeCook](#safecook-food-safety) progress. With cooking predictions on, or a MeatNet Cloud account linked.
+Cooking target temperature | Number | [Sets a removal target](#setting-the-cooking-target). With cooking predictions on.
+Cancel cooking target, Reset food safety progress, Turn off food safety | Button | With cooking predictions on.
+Food safety product, Food safety serving | Select | [Starts a SafeCook program](#configuring-safecook). With cooking predictions on.
+Data source | Sensor | Whether temperatures come from Bluetooth or the cloud. With a MeatNet Cloud account linked. Diagnostic, disabled by default.
+
+### Giant Grill Gauge
+
+Entity | Type | Notes
+-- | -- | --
+Temperature | Sensor | Unknown when no sensor is plugged in.
+Battery | Binary sensor | On when the battery is low. Diagnostic.
+RSSI | Sensor | Diagnostic, disabled by default.
+
+Each device page also shows the device's [firmware and hardware versions](#firmware-and-hardware-versions).
+
+### Actions
+
+Action | Description
+-- | --
+`combustion.configure_safecook` | Starts a Simplified SafeCook program on a probe, choosing the product and serving at once. See [Configuring SafeCook](#configuring-safecook).
+
+The controls also work with Home Assistant's standard actions, such as `number.set_value`, `button.press`, and `select.select_option`. The integration doesn't add its own triggers or conditions; use the entities' states with the standard ones. See [Examples](#examples).
+
+## Use cases
+
+- **Leave the grill unattended.** Get a notification on your phone when a cook is about to finish, or is ready to take out, even when the probe is out of Bluetooth range, if you link a [MeatNet Cloud](#meatnet-cloud) account.
+- **Cook safely.** Use SafeCook to know when food has met USDA guidelines, and log the time it spent above the threshold.
+- **Watch the cooker, not just the food.** Track a smoker's or oven's temperature with a Giant Grill Gauge or a probe's ambient sensor, and get an alert when it drifts.
+- **Keep a record.** Home Assistant's history graphs show each cook's temperatures for as long as your recorder keeps them.
+- **Start a cook from a dashboard or script.** Set the cooking target and SafeCook program together, without picking up the phone.
 
 ## How data is updated
 
@@ -181,6 +227,108 @@ The cloud usually sends a sample every 5 seconds. Samples are judged by when the
 
 To see which source a probe's temperatures come from, enable its **Data source** sensor, which is disabled by default.
 
+## Examples
+
+These use the entity IDs a new setup gives a probe with serial number 10001CCC and a gauge with serial number GG00000001. Replace them with yours from the device page, and `notify.mobile_app_my_phone` with your own notification action. Entities kept from older versions may have different IDs.
+
+### Notify when food is ready to take out
+
+```yaml
+automation:
+  - alias: "Brisket is ready"
+    triggers:
+      - trigger: state
+        entity_id: sensor.predictive_thermometer_10001ccc_cooking_prediction_status
+        to: ready
+        not_from:
+          - unavailable
+          - unknown
+    actions:
+      - action: notify.mobile_app_my_phone
+        data:
+          message: "The brisket has reached its cooking target. Time to take it out."
+```
+
+### Notify 10 minutes before a cook finishes
+
+Cooking time remaining is in seconds, unless you change its unit in the entity's settings.
+
+```yaml
+automation:
+  - alias: "Brisket almost done"
+    triggers:
+      - trigger: numeric_state
+        entity_id: sensor.predictive_thermometer_10001ccc_cooking_time_remaining
+        below: 600
+    conditions:
+      - condition: state
+        entity_id: sensor.predictive_thermometer_10001ccc_cooking_prediction_status
+        state: predicting
+    actions:
+      - action: notify.mobile_app_my_phone
+        data:
+          message: "About 10 minutes left on the brisket."
+```
+
+### Notify when SafeCook says food is safe
+
+```yaml
+automation:
+  - alias: "Chicken is safe"
+    triggers:
+      - trigger: state
+        entity_id: sensor.predictive_thermometer_10001ccc_food_safety
+        from: not_safe
+        to: safe
+    actions:
+      - action: notify.mobile_app_my_phone
+        data:
+          message: "The chicken has met its SafeCook program."
+```
+
+### Alert when the smoker drifts out of range
+
+Temperatures are in the unit Home Assistant shows, here °F.
+
+```yaml
+automation:
+  - alias: "Smoker temperature out of range"
+    triggers:
+      - trigger: numeric_state
+        entity_id: sensor.giant_grill_gauge_gg00000001_temperature
+        above: 275
+        for: "00:10:00"
+      - trigger: numeric_state
+        entity_id: sensor.giant_grill_gauge_gg00000001_temperature
+        below: 200
+        for: "00:10:00"
+    actions:
+      - action: notify.mobile_app_my_phone
+        data:
+          message: "The smoker is at {{ trigger.to_state.state }} °F."
+```
+
+### Start a cook from a script
+
+Needs [cooking predictions](#cooking-predictions) on, and a connection that reaches the probe. The probe's device ID is at the end of its device page's address.
+
+```yaml
+script:
+  start_pork_shoulder:
+    alias: "Start pork shoulder"
+    sequence:
+      - action: number.set_value
+        target:
+          entity_id: number.predictive_thermometer_10001ccc_cooking_target_temperature
+        data:
+          value: 195 # In the unit Home Assistant shows, here °F.
+      - action: combustion.configure_safecook
+        data:
+          device_id: 0123456789abcdef0123456789abcdef
+          product: simplified_pork_cuts
+          serving: served_immediately
+```
+
 ## Known limitations
 
 - Only Simplified SafeCook programs can be configured from Home Assistant. Integrated programs set in the app are reported, and can be reset or turned off.
@@ -194,9 +342,52 @@ To see which source a probe's temperatures come from, enable its **Data source**
 
 ## Troubleshooting
 
-- Check that Home Assistant's Bluetooth integration is set up, with an adapter or proxy in range of a probe or a repeater.
-- Take the probe out of its charger.
-- To report a problem, open **Settings > Devices & services > Combustion**, choose **Download diagnostics** from the three-dot menu, and attach the file. It leaves out serial numbers, Bluetooth addresses, and account details.
+### Combustion isn't discovered, or no devices appear
+
+- Check that Home Assistant's [Bluetooth integration](https://www.home-assistant.io/integrations/bluetooth/) is set up, with an adapter or proxy in range of a probe or a repeater.
+- Take the probe out of its charger. Probes don't broadcast while they're charging.
+- You can set up Combustion manually before any device is broadcasting. Devices appear as soon as Home Assistant hears them.
+
+### Entities are unavailable, or keep switching between available and unavailable
+
+A device becomes unavailable after 2 minutes without being heard. Home Assistant passes each device's advertisements along from only one adapter or proxy, so a weak signal there can leave long gaps.
+
+- Move a Bluetooth adapter or proxy closer to the cooker, or add one.
+- Use a MeatNet repeater, such as a Booster or Display, near the cooker and in range of Home Assistant.
+- Check that the probe isn't back in its charger.
+- Link a [MeatNet Cloud account](#meatnet-cloud) to keep probes available out of Bluetooth range.
+
+### The cooking target, SafeCook selects, and buttons are unavailable
+
+They need a Bluetooth connection that reaches the probe. MeatNet Cloud can't send commands.
+
+- Turn on [cooking predictions](#cooking-predictions) in the integration's options.
+- Make sure an adapter or proxy that supports active connections is in range of the probe or a repeater. Passive proxies only read advertisements. With only passive ones, these entities stay unavailable.
+- Each probe accepts three connections at a time, shared with the Combustion app on each phone and with Displays. If they are all in use and no repeater is in range, close the app on a phone, or bring a repeater into range so that one connection covers every probe.
+- Failed connections are retried after at least a minute, so allow a little time after fixing the cause.
+
+### Cooking time remaining is unknown
+
+The probe only predicts once a cooking target is set and the probe is inserted in the food. Time remaining then stays unknown until the probe has enough data for a usable prediction.
+
+### Firmware and hardware versions are unknown
+
+They're read over a connection, so they need an adapter or proxy that supports active connections. A device that's only on while you cook is read the next time it's in use.
+
+### A SafeCook command fails
+
+- Probe firmware without SafeCook support rejects SafeCook commands. Check the Combustion app for a firmware update.
+- Integrated products and the Simplified Default product can't be started from Home Assistant. Choose them in the Combustion app or Display instead.
+
+### MeatNet Cloud asks you to sign in again, or doesn't show a probe
+
+- When the service stops accepting the saved session, Home Assistant asks you to sign in again from **Settings > Devices & services**. Bluetooth keeps working in the meantime.
+- If a probe is missing, check that the Combustion app shows it away from home, then check `cloud` in the diagnostics. `sample_age` is how many seconds ago its last reading was taken.
+- If readings are ignored as too old, check the clock on Home Assistant and on the phone or WiFi accessory that uploads them.
+
+### Reporting a problem
+
+- Open **Settings > Devices & services > Combustion**, choose **Download diagnostics** from the three-dot menu, and attach the file to your issue. It leaves out serial numbers, Bluetooth addresses, and account details.
 - For debug logs, add this to `configuration.yaml`:
 
   ```yaml
@@ -206,8 +397,6 @@ To see which source a probe's temperatures come from, enable its **Data source**
       combustion_ble: debug
       combustion_cloud: debug
   ```
-
-- If MeatNet Cloud doesn't show a probe, check that the Combustion app shows it away from home, then check `cloud` in the diagnostics. `sample_age` is how many seconds ago its last reading was taken.
 
 ## Removing the integration
 

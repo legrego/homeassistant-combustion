@@ -105,32 +105,66 @@ rules:
     status: done
     comment: Tests cover more than 95% of every integration module, including branches. CI enforces this per module and retains 100% coverage for config_flow.py.
 
-  # Higher tiers have not been assessed.
   # Gold
-  devices: todo
+  devices:
+    status: done
+    comment: Each probe and Giant Grill Gauge is a device with its manufacturer, model, name, and serial number. Firmware and hardware versions are written to the device registry once they have been read, and kept from then on.
   diagnostics:
     status: done
     comment: diagnostics.py describes devices without serial numbers, Bluetooth addresses, or account details. Tests verify that none appear.
-  discovery: todo
-  discovery-update-info: todo
-  docs-data-update: todo
-  docs-examples: todo
-  docs-known-limitations: todo
-  docs-supported-devices: todo
-  docs-supported-functions: todo
-  docs-troubleshooting: todo
-  docs-use-cases: todo
-  dynamic-devices: todo
-  entity-category: todo
-  entity-device-class: todo
-  entity-disabled-by-default: todo
-  entity-translations: todo
-  exception-translations: done
+  discovery:
+    status: done
+    comment: The manifest matches Combustion's Bluetooth manufacturer ID, and async_step_bluetooth checks the advertisement before offering setup. Tests cover discovery and unsupported advertisements.
+  discovery-update-info:
+    status: exempt
+    comment: The single entry covers every device in the MeatNet and stores no addresses. Home Assistant's Bluetooth integration tracks devices' addresses at runtime.
+  docs-data-update:
+    status: done
+    comment: README.md explains that devices push readings, when they become unavailable, how versions are read on a schedule, and how often prediction connections and MeatNet Cloud update.
+  docs-examples:
+    status: done
+    comment: README.md has automations for a finished cook, a cook about to finish, safe food, and a smoker out of range, and a script that starts a cook.
+  docs-known-limitations:
+    status: done
+    comment: README.md lists the SafeCook programs and targets that can't be set from Home Assistant, repeaters without entities, instant read precision, where RSSI is known, and the MeatNet Cloud behavior that hasn't been verified.
+  docs-supported-devices:
+    status: done
+    comment: README.md lists the Predictive Thermometer and Giant Grill Gauge, the repeaters that relay them, and the firmware SafeCook needs.
+  docs-supported-functions:
+    status: done
+    comment: README.md lists every entity for each device, which option adds it, and the configure_safecook action.
+  docs-troubleshooting:
+    status: done
+    comment: README.md covers devices not appearing, unavailable entities, unavailable controls, unknown predictions and versions, failing SafeCook commands, and MeatNet Cloud sign-in and missing probes, and explains how to collect diagnostics and debug logs.
+  docs-use-cases:
+    status: done
+    comment: README.md describes unattended cooks, food safety, monitoring a cooker, history, and starting a cook from a dashboard or script.
+  dynamic-devices:
+    status: done
+    comment: Platforms add entities through the coordinator's device listener whenever a device is first heard over Bluetooth or found to be linked to the MeatNet Cloud account, including after setup.
+  entity-category:
+    status: done
+    comment: Battery, RSSI, and Data source are diagnostic. Controls and the main readings have no category.
+  entity-device-class:
+    status: done
+    comment: Temperatures, durations, enums, signal strength, and battery use device classes. The log reduction sensors have no matching device class.
+  entity-disabled-by-default:
+    status: done
+    comment: The eight thermistor sensors, RSSI, and Data source are disabled by default.
+  entity-translations:
+    status: done
+    comment: Entities are named from translation keys, or after their device class. Enum states and select options are translated.
+  exception-translations:
+    status: done
+    comment: Every HomeAssistantError and ServiceValidationError raised for actions and controls uses a translation key in translations/en.json.
   icon-translations: todo
   reconfiguration-flow: todo
   repair-issues: todo
-  stale-devices: todo
+  stale-devices:
+    status: done
+    comment: Bluetooth can't tell whether a device is gone for good, so async_remove_config_entry_device lets users remove devices that nothing reports. It refuses devices heard since Home Assistant started, or linked to the MeatNet Cloud account. Tests cover both.
 
+  # Higher tiers have not been assessed.
   # Platinum
   async-dependency: todo
   inject-websession:
