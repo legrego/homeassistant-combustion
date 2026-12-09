@@ -185,6 +185,12 @@
             "message": "Choose a food safety product first."
         }
     },
+    "issues": {
+        "no_connectable_adapter": {
+            "title": "No Bluetooth adapter can connect to Combustion probes",
+            "description": "Cooking predictions and SafeCook are turned on, but none of Home Assistant's Bluetooth adapters or proxies support active connections. Until one does, cooking targets, SafeCook controls, and predictions over Bluetooth stay unavailable. Temperatures keep working.\n\nAdd an adapter, or a Bluetooth proxy with active connections turned on, in range of your probes or a MeatNet repeater. This issue clears itself once one is available.\n\nIf you don't need cooking predictions and SafeCook over Bluetooth, turn them off under **Settings** > **Devices & services** > **Combustion** > **Configure** instead."
+        }
+    },
     "options": {
         "step": {
             "init": {

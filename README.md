@@ -362,7 +362,7 @@ A device becomes unavailable after 2 minutes without being heard. Home Assistant
 They need a Bluetooth connection that reaches the probe. MeatNet Cloud can't send commands.
 
 - Turn on [cooking predictions](#cooking-predictions) in the integration's options.
-- Make sure an adapter or proxy that supports active connections is in range of the probe or a repeater. Passive proxies only read advertisements. With only passive ones, these entities stay unavailable.
+- Make sure an adapter or proxy that supports active connections is in range of the probe or a repeater. Passive proxies only read advertisements. With only passive ones, these entities stay unavailable, and after 5 minutes Home Assistant reports it under **Settings > Repairs**. That repair clears itself once an adapter or proxy can make connections.
 - Each probe accepts three connections at a time, shared with the Combustion app on each phone and with Displays. If they are all in use and no repeater is in range, close the app on a phone, or bring a repeater into range so that one connection covers every probe.
 - Failed connections are retried after at least a minute, so allow a little time after fixing the cause.
 
