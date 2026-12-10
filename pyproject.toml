@@ -13,7 +13,7 @@ dependencies = [
 ]
 
 [dependency-groups]
-lint = ["ruff==0.17.6"]
+lint = ["ruff==0.17.7"]
 dev = [
     # Keep in step with the homeassistant key in hacs.json.
     "homeassistant==2026.10.4",
