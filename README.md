@@ -10,7 +10,7 @@ Integrate [Combustion](https://combustion.inc) Predictive Thermometers and Giant
 
 Device | Entities
 -- | --
-Predictive Thermometer | Core, surface, and ambient temperature. Instant read temperature, while the probe is in instant read mode. Low battery. Each of the 8 thermistors and RSSI (disabled by default). Optional cooking target (settable), time remaining, and prediction status, and SafeCook food safety (configurable).
+Predictive Thermometer | Core, surface, and ambient temperature. Instant read temperature, while the probe is in instant read mode. Low battery. Each of the 8 thermistors and RSSI (disabled by default). Optional cooking target (settable), time remaining, prediction status, estimated core temperature, and cooking progress, and SafeCook food safety (configurable).
 Giant Grill Gauge | Temperature (unknown when no sensor is plugged in). Low battery. RSSI (disabled by default).
 
 By default, the integration listens to Bluetooth advertisements without connecting to your devices. Temperature and battery sensors work with any Bluetooth adapter or proxy Home Assistant supports, including passive ones. Optional cooking predictions and SafeCook use one Bluetooth connection to a MeatNet repeater when one is in range, or a direct connection to each probe otherwise. An optional [MeatNet Cloud account](#meatnet-cloud) shows probes that are out of Bluetooth range.
@@ -68,7 +68,7 @@ Instant read temperature | Sensor | Unknown unless the probe is in instant read 
 Temperature 1 to Temperature 8 | Sensor | Each thermistor. Disabled by default.
 Battery | Binary sensor | On when the battery is low. Diagnostic.
 RSSI | Sensor | Signal strength of the probe's own advertisements. Diagnostic, disabled by default.
-Cooking time remaining, Cooking prediction status | Sensor | With [cooking predictions](#cooking-predictions) on, or a [MeatNet Cloud account](#meatnet-cloud) linked.
+Cooking time remaining, Cooking prediction status, Estimated core temperature, Cooking progress | Sensor | With [cooking predictions](#cooking-predictions) on, or a [MeatNet Cloud account](#meatnet-cloud) linked.
 Food safety, Food safety threshold temperature, Time above food safety threshold, Food safety log reduction, Food safety target log reduction | Sensor | [SafeCook](#safecook-food-safety) progress. With cooking predictions on, or a MeatNet Cloud account linked.
 Cooking target temperature | Number | [Sets a removal target](#setting-the-cooking-target). With cooking predictions on.
 Cancel cooking target, Reset food safety progress, Turn off food safety | Button | With cooking predictions on.
@@ -115,7 +115,7 @@ When cooking predictions are on, their connections also read versions. Otherwise
 
 ## Cooking predictions
 
-Cooking predictions are optional and disabled by default. Open **Settings > Devices & services > Combustion > Configure**, and enable **Enable cooking predictions and SafeCook**. The integration reloads and adds, for each probe, a cooking target temperature you can set, a button to cancel it, time remaining and prediction status sensors, and [SafeCook sensors and controls](#safecook-food-safety). Disabling the option releases the connections and removes these entities, other than sensors that a linked [MeatNet Cloud account](#meatnet-cloud) also provides.
+Cooking predictions are optional and disabled by default. Open **Settings > Devices & services > Combustion > Configure**, and enable **Enable cooking predictions and SafeCook**. The integration reloads and adds, for each probe, a cooking target temperature you can set, a button to cancel it, time remaining, prediction status, estimated core temperature, and cooking progress sensors, and [SafeCook sensors and controls](#safecook-food-safety). Disabling the option releases the connections and removes these entities, other than sensors that a linked [MeatNet Cloud account](#meatnet-cloud) also provides.
 
 This requires a Bluetooth adapter or proxy that supports active connections. Existing passive temperature sensors continue to work without connections.
 
@@ -123,7 +123,7 @@ When a MeatNet repeater (a Range-Extending Booster, Range-Extending Display, Gia
 
 Probes the repeater isn't reporting, or every probe when no repeater is available, get a direct connection instead, with the probe itself in range. Each probe supports three simultaneous connections; a direct connection uses one. Once the repeater reports a probe, its direct connection is released, so a probe may briefly have both connections at startup. If the repeater connection is lost, probes in direct range reconnect directly.
 
-Time remaining stays unknown until the probe provides a usable prediction, then counts down in seconds. Repeaters relay each probe's status about every 5 seconds; direct connections update about every second. Prediction status distinguishes warming, predicting, and ready. Missing status updates expire after 15 seconds; disconnects clear predictions immediately. When a working connection drops, the integration reconnects after about 5 seconds; failed connections retry after at least 60 seconds. Direct connections also reconnect when another direct advertisement is received.
+Time remaining stays unknown until the probe provides a usable prediction, then counts down in seconds. Repeaters relay each probe's status about every 5 seconds; direct connections update about every second. Prediction status distinguishes warming, predicting, and ready. Estimated core temperature is the prediction's estimate of the temperature at the center of the food, which can differ from **Core temperature**, the reading of one thermistor. Cooking progress goes from 0 to 100% as the estimated core temperature rises from where it was when cooking started to the target. It measures temperature, not time. Both are unknown while no target is set. Missing status updates expire after 15 seconds; disconnects clear predictions immediately. When a working connection drops, the integration reconnects after about 5 seconds; failed connections retry after at least 60 seconds. Direct connections also reconnect when another direct advertisement is received.
 
 ### Setting the cooking target
 
@@ -209,7 +209,7 @@ Combustion doesn't document the service, so they can change it without notice. B
 
 Open **Settings > Devices & services > Combustion**, choose **Reconfigure** from the three-dot menu, and sign in with the email and password of your Combustion app account. That is separate from a Combustion store account, and Google and Apple sign-in aren't supported. The integration stores the email, an account ID, and a token that keeps it signed in. It doesn't store the password.
 
-Every probe linked to the account then appears, even before Bluetooth has heard it. Probes that haven't been used recently show as unavailable. Each probe has one device and one set of entities, whichever source reports it, so history continues. Probes also get the time remaining, prediction status, and SafeCook sensors, whether or not cooking predictions are enabled over Bluetooth.
+Every probe linked to the account then appears, even before Bluetooth has heard it. Probes that haven't been used recently show as unavailable. Each probe has one device and one set of entities, whichever source reports it, so history continues. Probes also get the cooking prediction and SafeCook sensors, whether or not cooking predictions are enabled over Bluetooth.
 
 If the service stops accepting the account, Home Assistant asks you to sign in again. To stop using it, choose **Reconfigure** again, and confirm unlinking the account. Devices are kept, and entities that only the cloud provides are removed.
 
@@ -218,7 +218,7 @@ If the service stops accepting the account, Home Assistant asks you to sign in a
 Data | Source
 -- | --
 Temperatures and battery | Bluetooth, if it reported temperatures in the last 30 seconds. Otherwise the newest of either source, until it is 2 minutes old. Instant read broadcasts don't include these temperatures.
-Time remaining, prediction status, and SafeCook sensors | A Bluetooth prediction connection that reports the probe. Otherwise the cloud, if its sample is less than 30 seconds old.
+Cooking prediction and SafeCook sensors | A Bluetooth prediction connection that reports the probe. Otherwise the cloud, if its sample is less than 30 seconds old.
 Firmware and hardware versions | Either source. The cloud's are used only from recent samples.
 Instant read temperature and RSSI | Bluetooth only.
 Cooking target, SafeCook selects, buttons, and the Configure SafeCook action | Bluetooth only. They are unavailable unless a prediction connection reaches the probe.

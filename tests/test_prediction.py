@@ -419,6 +419,11 @@ async def test_real_probe_prediction_packet(hass, connection, clock):
         get_state(hass, "sensor", f"{PROBE}--prediction_status").state == "predicting"
     )
     assert get_state(hass, "sensor", f"{PROBE}--prediction_remaining").state == "422"
+    # Started at 26.5 °C: 33% of the way to the target.
+    assert float(
+        get_state(hass, "sensor", f"{PROBE}--prediction_estimated_core").state
+    ) == pytest.approx(30.3)
+    assert get_state(hass, "sensor", f"{PROBE}--prediction_progress").state == "33"
     clock.advance(4)
     entry.runtime_data.meatnet.expire()
     await hass.async_block_till_done()

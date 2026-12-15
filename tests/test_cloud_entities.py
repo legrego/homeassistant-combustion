@@ -49,6 +49,8 @@ CLOUD_SENSORS = {
     for key in (
         "prediction_remaining",
         "prediction_status",
+        "prediction_estimated_core",
+        "prediction_progress",
         "food_safety",
         "food_safety_threshold",
         "food_safety_time_above_threshold",
@@ -151,6 +153,8 @@ async def test_linked_probe(hass: HomeAssistant, cloud: FakeCloud) -> None:
     assert float(state(hass, f"{PROBE}--prediction_remaining")) == pytest.approx(
         600, abs=2
     )
+    assert float(state(hass, f"{PROBE}--prediction_estimated_core")) == 30
+    assert float(state(hass, f"{PROBE}--prediction_progress")) == 25
     assert state(hass, f"{PROBE}--food_safety") == "not_safe"
     assert state(hass, f"{PROBE}--data_source") == "cloud"
     # Only Bluetooth reports these.

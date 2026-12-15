@@ -109,13 +109,19 @@ class ProbeReadings:
 
 @dataclass(frozen=True, slots=True)
 class ProbePrediction:
-    """A probe's cooking prediction."""
+    """A probe's cooking prediction. Everything but the status is unknown without a target."""
 
     status: str | None
     """One of :data:`PREDICTION_STATUSES`, or ``None`` for a state this integration doesn't know."""
     target: float | None
     """Cooking target in Celsius, or ``None`` when no supported target is set."""
     seconds_remaining: int | None
+    estimated_core_temperature: float | None = None
+    """The prediction's estimate of the true core temperature in Celsius. It can differ from the
+    virtual core sensor's reading."""
+    percent_through_cook: int | None = None
+    """Progress, 0-100, from the core temperature when cooking started to the target. It measures
+    temperature, not time."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -460,6 +466,12 @@ def _bluetooth_prediction(prediction: CookingPrediction) -> ProbePrediction:
         status=PREDICTION_STATES.get(prediction.state) if active else "idle",
         target=prediction.set_point_temperature if active else None,
         seconds_remaining=prediction.seconds_remaining,
+        # Reported whatever the mode, like the target, but unverified without one: a raw 0 would
+        # decode as -20 °C.
+        estimated_core_temperature=(
+            prediction.estimated_core_temperature if active else None
+        ),
+        percent_through_cook=prediction.percent_through_cook if active else None,
     )
 
 
@@ -508,6 +520,10 @@ def _cloud_prediction(prediction: Prediction, age: float) -> ProbePrediction | N
         target=prediction.setpoint if active else None,
         # Time has passed since the sample was taken.
         seconds_remaining=None if remaining is None else max(0, remaining - int(age)),
+        estimated_core_temperature=(
+            prediction.estimated_core_temperature if active else None
+        ),
+        percent_through_cook=prediction.percent_through_cook if active else None,
     )
 
 

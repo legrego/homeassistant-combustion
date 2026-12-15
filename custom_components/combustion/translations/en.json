@@ -133,6 +133,12 @@
                     "ready": "Ready"
                 }
             },
+            "prediction_estimated_core": {
+                "name": "Estimated core temperature"
+            },
+            "prediction_progress": {
+                "name": "Cooking progress"
+            },
             "food_safety": {
                 "name": "Food safety",
                 "state": {
