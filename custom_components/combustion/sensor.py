@@ -16,6 +16,7 @@ from homeassistant.components.sensor import (
     SensorStateClass,
 )
 from homeassistant.const import (
+    PERCENTAGE,
     SIGNAL_STRENGTH_DECIBELS_MILLIWATT,
     EntityCategory,
     UnitOfTemperature,
@@ -212,6 +213,21 @@ PREDICTION_SENSORS = (
         device_class=SensorDeviceClass.ENUM,
         options=PREDICTION_STATUSES,
         value_fn=_prediction_value(lambda prediction: prediction.status),
+    ),
+    # Not the core temperature sensor's reading, which comes from one thermistor.
+    _temperature(
+        "prediction_estimated_core",
+        _prediction_value(lambda prediction: prediction.estimated_core_temperature),
+        translation_key="prediction_estimated_core",
+    ),
+    # Temperature progress toward the target, not elapsed time.
+    CombustionSensorEntityDescription(
+        key="prediction_progress",
+        translation_key="prediction_progress",
+        native_unit_of_measurement=PERCENTAGE,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=0,
+        value_fn=_prediction_value(lambda prediction: prediction.percent_through_cook),
     ),
 )
 

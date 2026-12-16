@@ -84,6 +84,9 @@ def status_data(
         "prediction_type": "REMOVAL",
         "raw_prediction_seconds": 600,
         "set_point_temperature": 60,
+        # A quarter of the way from the start to the target.
+        "heat_start_temperature": 20,
+        "estimated_core_c": 30,
         "food_safe_data": {
             "mode": "SIMPLIFIED",
             "product_type": "ANY_POULTRY",

@@ -31,8 +31,11 @@ rules:
       Release: https://github.com/legrego/combustion_ble/releases/tag/v0.10.0.
       Package: https://pypi.org/project/combustion-ble/0.10.0/.
       combustion_cloud is Apache-2.0 licensed and published on PyPI.
-      Source and license: https://github.com/legrego/combustion_cloud/tree/v0.1.0.
-      Package: https://pypi.org/project/combustion-cloud/0.1.0/.
+      The pinned 0.2.0 release includes predictions' estimated core and heat start
+      temperatures, and their percent through cook.
+      Source and license: https://github.com/legrego/combustion_cloud/tree/v0.2.0.
+      Release: https://github.com/legrego/combustion_cloud/releases/tag/v0.2.0.
+      Package: https://pypi.org/project/combustion-cloud/0.2.0/.
   docs-actions:
     status: done
     comment: README.md documents combustion.configure_safecook and its fields, and explains using the entities in standard automations.

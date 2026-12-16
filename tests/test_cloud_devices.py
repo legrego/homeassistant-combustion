@@ -295,37 +295,62 @@ def test_cloud_battery(reported: str | None, low: bool | None) -> None:
 @pytest.mark.parametrize(
     ("changes", "expected"),
     [
-        ({}, ProbePrediction("predicting", 60, 600)),
-        ({"age": 12.7}, ProbePrediction("predicting", 60, 588)),
+        ({}, ProbePrediction("predicting", 60, 600, 30, 25)),
+        ({"age": 12.7}, ProbePrediction("predicting", 60, 588, 30, 25)),
         (
             {"age": 12, "raw_prediction_seconds": 5},
-            ProbePrediction("predicting", 60, 0),
+            ProbePrediction("predicting", 60, 0, 30, 25),
         ),
         (
             {"prediction_mode": "REMOVAL_AND_RESTING"},
-            ProbePrediction("predicting", 60, 600),
+            ProbePrediction("predicting", 60, 600, 30, 25),
         ),
         (
             {"prediction_state": "PROBE_NOT_INSERTED"},
-            ProbePrediction("probe_not_inserted", 60, None),
+            ProbePrediction("probe_not_inserted", 60, None, 30, 25),
         ),
         (
             {"prediction_state": "PROBE_INSERTED"},
-            ProbePrediction("probe_inserted", 60, None),
+            ProbePrediction("probe_inserted", 60, None, 30, 25),
         ),
-        ({"prediction_state": "COOKING"}, ProbePrediction("warming", 60, None)),
+        ({"prediction_state": "COOKING"}, ProbePrediction("warming", 60, None, 30, 25)),
         (
             {"prediction_state": "REMOVAL_PREDICTION_DONE", "age": 10},
-            ProbePrediction("ready", 60, 0),
+            ProbePrediction("ready", 60, 0, 30, 25),
         ),
-        ({"prediction_state": "FUTURE"}, ProbePrediction(None, 60, None)),
-        ({"prediction_state": None}, ProbePrediction(None, 60, None)),
-        ({"raw_prediction_seconds": 131071}, ProbePrediction("predicting", 60, None)),
+        ({"prediction_state": "FUTURE"}, ProbePrediction(None, 60, None, 30, 25)),
+        ({"prediction_state": None}, ProbePrediction(None, 60, None, 30, 25)),
+        (
+            {"raw_prediction_seconds": 131071},
+            ProbePrediction("predicting", 60, None, 30, 25),
+        ),
+        (
+            {"estimated_core_c": 50, "heat_start_temperature": 30},
+            ProbePrediction("predicting", 60, 600, 50, 66),
+        ),
+        # Progress needs the start and the estimate, below the target.
+        (
+            {"estimated_core_c": None},
+            ProbePrediction("predicting", 60, 600, None, None),
+        ),
+        (
+            {"heat_start_temperature": None},
+            ProbePrediction("predicting", 60, 600, 30, None),
+        ),
+        (
+            {"heat_start_temperature": 60},
+            ProbePrediction("predicting", 60, 600, 30, None),
+        ),
+        # The cloud can report an estimate even when the target is missing.
+        (
+            {"set_point_temperature": None},
+            ProbePrediction("predicting", None, 600, None, None),
+        ),
         ({"prediction_mode": "NONE"}, ProbePrediction("idle", None, None)),
         ({"prediction_mode": "FUTURE"}, ProbePrediction("idle", None, None)),
         ({"prediction_mode": None}, None),
         # Outdated well before temperatures are.
-        ({"age": 29}, ProbePrediction("predicting", 60, 571)),
+        ({"age": 29}, ProbePrediction("predicting", 60, 571, 30, 25)),
         ({"age": 30}, None),
         ({"collected_timestamp": None}, None),
     ],
@@ -429,7 +454,7 @@ def test_bluetooth_predictions_come_first() -> None:
     probe = cloud_probe()
     hear(probe)
     assert probe.source == "bluetooth"
-    assert probe.prediction == ProbePrediction("predicting", 60, 600)
+    assert probe.prediction == ProbePrediction("predicting", 60, 600, 30, 25)
     assert probe.food_safety == ProbeFoodSafety("not_safe", None, 0)
 
     heard = probe.bluetooth
@@ -443,7 +468,7 @@ def test_bluetooth_predictions_come_first() -> None:
         percent_through_cook=50,
     )
     heard.food_safe = food_safe()
-    assert probe.prediction == ProbePrediction("warming", 65, None)
+    assert probe.prediction == ProbePrediction("warming", 65, None, 40, 50)
     assert probe.food_safety == ProbeFoodSafety("not_safe", 54.4, 300, 2.3, 6.5)
 
     # Even while readings come from the cloud.

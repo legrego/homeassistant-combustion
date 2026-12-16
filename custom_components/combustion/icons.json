@@ -86,6 +86,9 @@
           "predicting": "mdi:timer-sand",
           "ready": "mdi:check-circle-outline"
         }
+      },
+      "prediction_progress": {
+        "default": "mdi:percent-circle-outline"
       }
     }
   },

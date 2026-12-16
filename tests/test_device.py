@@ -135,8 +135,11 @@ def test_prediction(mode: PredictionMode, state: PredictionState) -> None:
             PredictionState.PREDICTING: "predicting",
             PredictionState.REMOVAL_PREDICTION_DONE: "ready",
         }
-        assert probe.prediction == ProbePrediction(known.get(state), 65.0, 120)
+        assert probe.prediction == ProbePrediction(
+            known.get(state), 65.0, 120, 40.0, 50
+        )
     else:
+        # The estimate and progress mean nothing without a target.
         assert probe.prediction == ProbePrediction("idle", None, 120)
     assert probe.prediction.status in (None, *PREDICTION_STATUSES)
 
