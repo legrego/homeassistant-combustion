@@ -341,7 +341,11 @@ def test_cloud_battery(reported: str | None, low: bool | None) -> None:
             {"heat_start_temperature": 60},
             ProbePrediction("predicting", 60, 600, 30, None),
         ),
-        # The estimate is still reported without a target.
+        # The cloud can report an estimate even when the target is missing.
+        (
+            {"set_point_temperature": None},
+            ProbePrediction("predicting", None, 600, None, None),
+        ),
         ({"prediction_mode": "NONE"}, ProbePrediction("idle", None, None)),
         ({"prediction_mode": "FUTURE"}, ProbePrediction("idle", None, None)),
         ({"prediction_mode": None}, None),

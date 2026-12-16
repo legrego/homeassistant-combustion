@@ -109,7 +109,7 @@ class ProbeReadings:
 
 @dataclass(frozen=True, slots=True)
 class ProbePrediction:
-    """A probe's cooking prediction. Everything but the status is unknown without a target."""
+    """A probe's cooking prediction. The estimate and progress require a target."""
 
     status: str | None
     """One of :data:`PREDICTION_STATUSES`, or ``None`` for a state this integration doesn't know."""
@@ -512,18 +512,21 @@ def _cloud_prediction(prediction: Prediction, age: float) -> ProbePrediction | N
     if prediction.mode is None:
         return None
     active = prediction.mode in CLOUD_PREDICTION_MODES
+    target = prediction.setpoint if active else None
     remaining = prediction.remaining_seconds
     return ProbePrediction(
         status=(
             CLOUD_PREDICTION_STATES.get(prediction.state or "") if active else "idle"
         ),
-        target=prediction.setpoint if active else None,
+        target=target,
         # Time has passed since the sample was taken.
         seconds_remaining=None if remaining is None else max(0, remaining - int(age)),
         estimated_core_temperature=(
-            prediction.estimated_core_temperature if active else None
+            prediction.estimated_core_temperature if target is not None else None
         ),
-        percent_through_cook=prediction.percent_through_cook if active else None,
+        percent_through_cook=(
+            prediction.percent_through_cook if target is not None else None
+        ),
     )
 
 
