@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import override
+
 from combustion_ble import FoodSafeProgram, Serving
 from homeassistant.components.select import DOMAIN as SELECT_DOMAIN
 from homeassistant.components.select import SelectEntity, SelectEntityDescription
@@ -77,10 +79,12 @@ class CombustionProductSelect(CombustionProbeControl, SelectEntity):
         super().__init__(coordinator, probe, PRODUCT)
 
     @property
+    @override
     def current_option(self) -> str | None:
         """Return the product the probe reports. Unknown while SafeCook is off."""
         return current_product(self._device.bluetooth)
 
+    @override
     async def async_select_option(self, option: str) -> None:
         """Start a program for the product, keeping the current serving.
 
@@ -110,10 +114,12 @@ class CombustionServingSelect(CombustionProbeControl, SelectEntity):
         super().__init__(coordinator, probe, SERVING)
 
     @property
+    @override
     def current_option(self) -> str | None:
         """Return the serving the probe reports. Unknown while SafeCook is off."""
         return current_serving(self._device.bluetooth)
 
+    @override
     async def async_select_option(self, option: str) -> None:
         """Restart the current Simplified program with this serving.
 

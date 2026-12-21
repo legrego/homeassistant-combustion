@@ -12,6 +12,8 @@ def main() -> None:
 
     # Require every source module, including any that were never imported by tests.
     modules = sorted(Path("custom_components/combustion").rglob("*.py"))
+    if not modules:
+        raise SystemExit("No modules found. Run this from the repository root.")
     failures = []
     for module in modules:
         if (result := report["files"].get(module.as_posix())) is None:

@@ -136,6 +136,11 @@ async def test_link_blank(
     assert result["errors"] == {"base": "invalid_auth"}
     assert not cloud.clients
 
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], SIGN_IN)
+    assert result["reason"] == "cloud_linked"
+    await settle_hass(hass)
+    assert entry.data == CLOUD_DATA
+
 
 async def test_link_twice(hass: HomeAssistant, cloud: FakeCloud) -> None:
     """A second dialog that signs in to the same account replaces the session in use."""
@@ -279,6 +284,13 @@ async def test_reauth_wrong_account(hass: HomeAssistant, cloud: FakeCloud) -> No
     result = await hass.config_entries.flow.async_configure(flow_id, SIGN_IN)
     assert result["errors"] == {"base": "wrong_account"}
     assert entry.data == CLOUD_DATA
+
+    cloud.login_tokens = tokens("third-token")
+    result = await hass.config_entries.flow.async_configure(flow_id, SIGN_IN)
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "reauth_successful"
+    await settle_hass(hass)
+    assert entry.data[CONF_CLOUD][CONF_REFRESH_TOKEN] == "third-token"
 
 
 async def test_unlink_during_reauth(hass: HomeAssistant, cloud: FakeCloud) -> None:

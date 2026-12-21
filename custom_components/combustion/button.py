@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Coroutine
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, override
 
 from combustion_ble import Probe
 from homeassistant.components.button import DOMAIN as BUTTON_DOMAIN
@@ -88,6 +88,7 @@ class CombustionProbeButton(CombustionProbeControl, ButtonEntity):
         """Initialize."""
         super().__init__(coordinator, probe, description)
 
+    @override
     async def async_press(self) -> None:
         """Send the command and wait for the probe to acknowledge it."""
         await self.entity_description.press_fn(self._coordinator, self._probe)

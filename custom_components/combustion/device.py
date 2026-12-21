@@ -11,6 +11,7 @@ from abc import ABC, abstractmethod
 from collections.abc import Hashable
 from dataclasses import dataclass
 from time import monotonic
+from typing import override
 
 from combustion_ble import (
     BatteryStatus,
@@ -227,11 +228,13 @@ class ProbeDevice(CombustionDevice):
         self._cloud: DeviceStatus | None = None
         self._notified = self._state()
 
+    @override
     def __repr__(self) -> str:
         """Describe the probe in logs."""
         return f"Probe({self.serial_number})"
 
     @property
+    @override
     def bluetooth(self) -> Probe | None:
         """The probe as heard over Bluetooth, which is what commands are sent to."""
         return self._bluetooth
@@ -272,6 +275,7 @@ class ProbeDevice(CombustionDevice):
             self._async_notify()
 
     @callback
+    @override
     def _async_notify(self) -> None:
         self._notified = self._state()
         super()._async_notify()
@@ -330,11 +334,13 @@ class ProbeDevice(CombustionDevice):
         return SOURCE_CLOUD
 
     @property
+    @override
     def available(self) -> bool:
         """Whether the probe has been heard recently, directly, through MeatNet, or by the cloud."""
         return self.source is not None
 
     @property
+    @override
     def revisions(self) -> dict[str, Revisions]:
         """The probe's firmware and hardware revisions, from each source that knows them.
 
@@ -352,6 +358,7 @@ class ProbeDevice(CombustionDevice):
         return result
 
     @property
+    @override
     def low_battery(self) -> bool | None:
         """Whether the probe's battery is low."""
         if self.source == SOURCE_CLOUD and self._cloud is not None:
@@ -427,21 +434,25 @@ class GaugeDevice(CombustionDevice):
         self._bluetooth = bluetooth
         bluetooth.add_listener(self._async_notify)
 
+    @override
     def __repr__(self) -> str:
         """Describe the gauge in logs."""
         return repr(self._bluetooth)
 
     @property
+    @override
     def bluetooth(self) -> Gauge:
         """The gauge as heard over Bluetooth."""
         return self._bluetooth
 
     @property
+    @override
     def available(self) -> bool:
         """Whether the gauge has been heard recently, directly or through MeatNet."""
         return self._bluetooth.available
 
     @property
+    @override
     def low_battery(self) -> bool:
         """Whether the gauge's battery is low."""
         return self._bluetooth.low_battery

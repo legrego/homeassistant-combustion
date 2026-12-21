@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, override
 
 from homeassistant.components.sensor import (
     DOMAIN as SENSOR_DOMAIN,
@@ -47,7 +47,7 @@ class CombustionSensorEntityDescription(SensorEntityDescription):
     """Describes a Combustion sensor."""
 
     value_fn: Callable[[Any], StateType]
-    thermistor_fn: Callable[[ProbeDevice], int | None] | None = None
+    thermistor_fn: Callable[[Any], int | None] | None = None
     """For virtual sensors: which thermistor (1-8) the reading comes from."""
 
 
@@ -173,11 +173,13 @@ class CombustionSensor(CombustionEntity, SensorEntity):
     entity_description: CombustionSensorEntityDescription
 
     @property
+    @override
     def native_value(self) -> StateType:
         """Return the sensor's value."""
         return self.entity_description.value_fn(self._device)
 
     @property
+    @override
     def extra_state_attributes(self) -> Mapping[str, Any] | None:
         """Return which thermistor a virtual sensor reads from."""
         if (thermistor_fn := self.entity_description.thermistor_fn) is None:

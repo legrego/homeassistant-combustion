@@ -1,6 +1,6 @@
 # 🔥 Combustion BLE Integration
 
-Integrate [Combustion](https://combustion.inc) Predictive Thermometers and Giant Grill Gauges into Home Assistant.
+Integrate [Combustion](https://combustion.inc) Predictive Thermometers and Giant Grill Gauges into Home Assistant. A Predictive Thermometer is a wireless meat probe with eight temperature sensors, which estimates when food will be done. A Giant Grill Gauge shows a grill's or smoker's temperature. Combustion's devices relay each other's readings over a Bluetooth network called MeatNet.
 
 [![GitHub Release][releases-shield]][releases]
 [![License][license-shield]](LICENSE)
@@ -25,9 +25,14 @@ Requires Home Assistant 2026.10.4 or newer.
 - Home Assistant's [Bluetooth integration](https://www.home-assistant.io/integrations/bluetooth/) set up with a supported adapter or Bluetooth proxy.
 - A supported Combustion device, or a MeatNet repeater relaying it, within Bluetooth range of that adapter or proxy. Take probes out of their chargers so they broadcast.
 
-### Install the files
+### Install with HACS
 
-1. Download this repository and copy the entire `custom_components/combustion` folder, including its subfolders, into your Home Assistant configuration directory (the directory containing `configuration.yaml`). Create `custom_components` if it does not exist.
+1. In [HACS](https://hacs.xyz/), search for **Combustion** and download it.
+1. Restart Home Assistant.
+
+### Install by hand
+
+1. Download `combustion.zip` from the [latest release][releases], and extract it into a `custom_components/combustion` folder in your Home Assistant configuration directory (the directory containing `configuration.yaml`). Create the folders if they do not exist.
 1. Restart Home Assistant.
 
 ### Set up in Home Assistant
@@ -51,9 +56,14 @@ See [Supported functions](#supported-functions) for the entities each option add
 
 ## Supported devices
 
-This integration reads data from Combustion's [Predictive Thermometer](https://combustion.inc/products/predictive-thermometer) and Giant Grill Gauge.
+Device | Support
+-- | --
+[Predictive Thermometer](https://combustion.inc/products/predictive-thermometer) | Its own device and entities. Heard directly, or through a repeater.
+[Giant Grill Gauge](https://combustion.inc/products/giant-grill-gauge) | Its own device and entities. Heard directly only. Also a repeater for probes.
+Display, Booster, and Engine | Repeaters for probes only. They don't get devices or entities of their own, and an Engine's fan can't be monitored or controlled.
+Other Combustion products, and other brands' thermometers | Not supported.
 
-It can hear a probe directly, or through a MeatNet repeater such as the [Range-Extending Booster](https://combustion.inc/products/long-range-predictive-thermometer), [Range-Extending Display](https://combustion.inc/products/range-extending-display), Engine, or Giant Grill Gauge. When both are available, it uses the probe's own advertisements. Repeaters other than the Giant Grill Gauge don't get devices or entities of their own.
+When a probe is heard both directly and through a repeater, the integration uses the probe's own advertisements. It recognizes repeaters by the product type they broadcast, which doesn't tell different models of Display or Booster apart.
 
 SafeCook needs probe firmware that supports it. Older firmware reports no SafeCook data and rejects SafeCook commands.
 
@@ -105,7 +115,7 @@ The controls also work with Home Assistant's standard actions, such as `number.s
 
 Probes, gauges, and repeaters broadcast their readings several times a second, and entities update as soon as a reading changes. Readings are never polled; only [firmware and hardware versions](#firmware-and-hardware-versions) are read on a schedule.
 
-A device becomes unavailable when it hasn't been heard, directly or through a repeater, for 2 minutes, unless [MeatNet Cloud](#meatnet-cloud) reports it. Home Assistant passes along each device's advertisements from only one Bluetooth adapter or proxy at a time, which can go a minute or more between them when its signal is weak. Probes don't broadcast while they're in their charger, so they show as unavailable there.
+A device becomes unavailable when it hasn't been heard, directly or through a repeater, for 2 minutes, unless [MeatNet Cloud](#meatnet-cloud) reports it. Home Assistant passes along each device's advertisements from only one Bluetooth adapter or proxy at a time, which can go a minute or more between them when its signal is weak. Probes don't broadcast while they're in their charger, unless their power mode is set to always on, so they show as unavailable there.
 
 ## Firmware and hardware versions
 
@@ -123,19 +133,15 @@ When a MeatNet repeater (a Range-Extending Booster, Range-Extending Display, Gia
 
 Probes the repeater isn't reporting, or every probe when no repeater is available, get a direct connection instead, with the probe itself in range. Each probe supports three simultaneous connections; a direct connection uses one. Once the repeater reports a probe, its direct connection is released, so a probe may briefly have both connections at startup. If the repeater connection is lost, probes in direct range reconnect directly.
 
-Time remaining stays unknown until the probe provides a usable prediction, then counts down in seconds. Repeaters relay each probe's status about every 5 seconds; direct connections update about every second. Prediction status distinguishes warming, predicting, and ready. Estimated core temperature is the prediction's estimate of the temperature at the center of the food, which can differ from **Core temperature**, the reading of one thermistor. Cooking progress goes from 0 to 100% as the estimated core temperature rises from where it was when cooking started to the target. It measures temperature, not time. Both are unknown while no target is set. Missing status updates expire after 15 seconds; disconnects clear predictions immediately. When a working connection drops, the integration reconnects after about 5 seconds; failed connections retry after at least 60 seconds. Direct connections also reconnect when another direct advertisement is received.
+Time remaining stays unknown until the probe provides a usable prediction, then counts down in seconds. Repeaters relay each probe's status about every 5 seconds; direct connections update about every second. Prediction status is `idle`, `probe_not_inserted`, `probe_inserted`, `warming`, `predicting`, or `ready`. Estimated core temperature is the prediction's estimate of the temperature at the center of the food, which can differ from **Core temperature**, the reading of one thermistor. Cooking progress goes from 0 to 100% as the estimated core temperature rises from where it was when cooking started to the target. It measures temperature, not time. Both are unknown while no target is set. Missing status updates expire after 15 seconds; disconnects clear predictions immediately. When a working connection drops, the integration reconnects after about 5 seconds; failed connections retry after at least 60 seconds. Direct connections also reconnect when another direct advertisement is received.
 
 ### Setting the cooking target
 
 Set **Cooking target temperature** to start a removal prediction, and press **Cancel cooking target** to turn it off. Both work in dashboards and automations, through the standard `number.set_value` and `button.press` actions, and the Combustion app or Display can still change the target too. Targets range from 0 to 102.3 °C (32 to 216.1 °F), in steps of 0.1 °C.
 
-Commands go through the connection that reports the probe's predictions: the repeater, or the direct connection. Both entities are unavailable while no connection reports the probe. The target shows the value the probe reports, so it updates with the probe's next status, within about 5 seconds through a repeater, rather than when the command is sent. If the probe or repeater rejects a command, or doesn't acknowledge it in time, the action fails with an error. A failed command over a direct connection also reconnects it.
+Commands go through the connection that reports the probe's predictions: the repeater, or the direct connection. Both entities are unavailable while no connection reports the probe. The target shows the value the probe reports, so it updates with the probe's next status, within about 5 seconds through a repeater, rather than when the command is sent. If the probe or repeater rejects a command, or doesn't acknowledge it in time, the action fails with an error. A command that can't be sent, or isn't acknowledged, over a direct connection also reconnects it.
 
 The cooking target used to be a read-only sensor. It is now a number entity, so dashboards and automations that used `sensor.<probe>_cooking_target_temperature` need to use `number.<probe>_cooking_target_temperature` instead.
-
-### Firmware and hardware versions
-
-Prediction connections also read firmware and hardware versions, shown on each probe's and Giant Grill Gauge's device page. A direct connection reads its probe's versions; a repeater connection reads the versions of every probe it relays, once per connection, and its own when it is a Giant Grill Gauge. Versions stay unknown until a connection has read them. Home Assistant keeps the last versions read, including after a restart or with predictions turned off.
 
 ### SafeCook food safety
 
@@ -143,7 +149,7 @@ The same connection reports each probe's SafeCook program and its progress. Prog
 
 Sensor | Description
 -- | --
-Food safety | Off, not safe, safe, or safety impossible. Use it to trigger automations when food becomes safe.
+Food safety | `off`, `not_safe`, `safe`, or `safety_impossible`. Use it to trigger automations when food becomes safe.
 Food safety threshold temperature | The program's threshold temperature. Unknown for Simplified programs that leave the threshold to the probe, such as those set from Home Assistant.
 Time above food safety threshold | How long the core has been above the threshold.
 Food safety log reduction | Integrated mode only: the pathogen log reduction so far.
@@ -160,7 +166,7 @@ Select | Description
 Food safety product | The program's product. Choosing a product starts a Simplified program for it, keeping the current serving (served immediately if SafeCook is off).
 Food safety serving | How the food will be served. Choosing one restarts the current Simplified program with it.
 
-They show every product a probe can report, so programs chosen in the app show too. Integrated products, and the Simplified Default product, can't be started from Home Assistant yet: choosing one, or changing the serving of such a program, fails with an error explaining why. Changing either select replaces the program and restarts its progress, so choosing a product and then a serving restarts it twice; the action below sets both at once.
+They show every product a probe can report, so programs chosen in the app show too. Integrated products, and the Simplified Default product, can't be started from Home Assistant yet: choosing one, or changing the serving of such a program, fails with an error explaining why. So does choosing a serving while SafeCook is off. Changing either select replaces the program and restarts its progress, so choosing a product and then a serving restarts it twice; the action below sets both at once.
 
 The product and serving used to be read-only diagnostic sensors. Dashboards and automations that used `sensor.<probe>_food_safety_product` or `sensor.<probe>_food_safety_serving` need to use `select.<probe>_food_safety_product` or `select.<probe>_food_safety_serving` instead.
 
@@ -174,7 +180,13 @@ data:
   serving: served_immediately
 ```
 
-`product` takes the same values as the Food safety product select for Simplified programs, except `simplified_default`: without parameters, the Default product served immediately is indistinguishable from SafeCook being off. Integrated programs, which need per-product parameters, can still be chosen in the Combustion app or Display.
+Field | Required | Description
+-- | -- | --
+`device_id` | Yes | The probe's device ID, which is at the end of its device page's address.
+`product` | Yes | The food being cooked: `simplified_any_poultry`, `simplified_beef_cuts`, `simplified_pork_cuts`, `simplified_veal_cuts`, `simplified_lamb_cuts`, `simplified_ground_meats`, `simplified_ham_fresh_or_smoked`, `simplified_ham_cooked_and_reheated`, `simplified_eggs`, `simplified_fish_and_shellfish`, `simplified_leftovers`, `simplified_casseroles`.
+`serving` | No | How the food will be served: `served_immediately` (the default), or `cooked_and_chilled`.
+
+`product` leaves out `simplified_default`: without parameters, the Default product served immediately is indistinguishable from SafeCook being off. Integrated programs, which need per-product parameters, can still be chosen in the Combustion app or Display.
 
 Each probe also gets two buttons:
 
@@ -249,9 +261,11 @@ automation:
           message: "The brisket has reached its cooking target. Time to take it out."
 ```
 
+This only notifies when Home Assistant sees the status change. If the connection is down at that moment, no notification is sent. The same goes for the food safety example below.
+
 ### Notify 10 minutes before a cook finishes
 
-Cooking time remaining is in seconds, unless you change its unit in the entity's settings.
+Cooking time remaining is in seconds, unless you change its unit in the entity's settings. The five-second wait lets the prediction status update first. If the connection drops during the last 10 minutes, you may be notified again when it returns.
 
 ```yaml
 automation:
@@ -260,6 +274,7 @@ automation:
       - trigger: numeric_state
         entity_id: sensor.predictive_thermometer_10001ccc_cooking_time_remaining
         below: 600
+        for: "00:00:05"
     conditions:
       - condition: state
         entity_id: sensor.predictive_thermometer_10001ccc_cooking_prediction_status
@@ -288,7 +303,7 @@ automation:
 
 ### Alert when the smoker drifts out of range
 
-Temperatures are in the unit Home Assistant shows, here °F.
+Temperatures are in the unit Home Assistant shows, here °F. A drop only counts from cooking temperature, so warming up doesn't send an alert. Cooling down after a cook does, so turn the automation off when you're done.
 
 ```yaml
 automation:
@@ -298,14 +313,19 @@ automation:
         entity_id: sensor.giant_grill_gauge_gg00000001_temperature
         above: 275
         for: "00:10:00"
+        id: hot
       - trigger: numeric_state
         entity_id: sensor.giant_grill_gauge_gg00000001_temperature
         below: 200
         for: "00:10:00"
+        id: cold
+    conditions:
+      - condition: template
+        value_template: "{{ trigger.id == 'hot' or trigger.from_state.state | float(0) >= 200 }}"
     actions:
       - action: notify.mobile_app_my_phone
         data:
-          message: "The smoker is at {{ trigger.to_state.state }} °F."
+          message: "The smoker is at {{ states(trigger.entity_id) }} °F."
 ```
 
 ### Start a cook from a script
@@ -333,7 +353,11 @@ script:
 
 - Only Simplified SafeCook programs can be configured from Home Assistant. Integrated programs set in the app are reported, and can be reset or turned off.
 - Only removal targets can be set. Removal-and-resting predictions set in the app are reported, but can't be set from Home Assistant.
-- Repeaters don't get entities of their own.
+- Displays, Boosters, and Engines don't get entities of their own, and can't be controlled.
+- A Giant Grill Gauge must be within Bluetooth range of an adapter or proxy itself. Repeaters relay probes, not gauges.
+- Alarms set in the app, and probes' and gauges' overheating warnings, aren't shown. Use automations on the temperature sensors instead.
+- Firmware can't be updated from Home Assistant.
+- Readings missed while Home Assistant is off, or a device is out of range, aren't filled in later.
 - The instant read temperature is in whole degrees Celsius, smoothed the way Combustion's apps show it. In Fahrenheit it changes in steps of about 2 °F.
 - RSSI is only known for probes heard directly.
 - MeatNet Cloud is only used for probes. Giant Grill Gauges are read over Bluetooth.
@@ -345,7 +369,7 @@ script:
 ### Combustion isn't discovered, or no devices appear
 
 - Check that Home Assistant's [Bluetooth integration](https://www.home-assistant.io/integrations/bluetooth/) is set up, with an adapter or proxy in range of a probe or a repeater.
-- Take the probe out of its charger. Probes don't broadcast while they're charging.
+- Take the probe out of its charger. Probes don't normally broadcast while they're charging.
 - You can set up Combustion manually before any device is broadcasting. Devices appear as soon as Home Assistant hears them.
 
 ### Entities are unavailable, or keep switching between available and unavailable
@@ -353,22 +377,23 @@ script:
 A device becomes unavailable after 2 minutes without being heard. Home Assistant passes each device's advertisements along from only one adapter or proxy, so a weak signal there can leave long gaps.
 
 - Move a Bluetooth adapter or proxy closer to the cooker, or add one.
-- Use a MeatNet repeater, such as a Booster or Display, near the cooker and in range of Home Assistant.
+- For a probe, use a MeatNet repeater, such as a Booster or Display, near the cooker and in range of Home Assistant. Repeaters don't relay gauges, so a gauge needs an adapter or proxy in range of it.
 - Check that the probe isn't back in its charger.
 - Link a [MeatNet Cloud account](#meatnet-cloud) to keep probes available out of Bluetooth range.
 
 ### The cooking target, SafeCook selects, and buttons are unavailable
 
-They need a Bluetooth connection that reaches the probe. MeatNet Cloud can't send commands.
+They need a Bluetooth connection that reaches the probe. MeatNet Cloud can't send commands. They don't exist at all while cooking predictions are off.
 
 - Turn on [cooking predictions](#cooking-predictions) in the integration's options, under **Configure**.
-- Make sure an adapter or proxy that supports active connections is in range of the probe or a repeater. Passive proxies only read advertisements. With only passive ones, these entities stay unavailable, and after 5 minutes Home Assistant reports it under **Settings > Repairs**. That repair clears itself once an adapter or proxy can make connections.
+- Make sure an adapter or proxy that supports active connections is in range of the probe or a repeater. Passive proxies only read advertisements. With only passive ones, these entities stay unavailable, and after 5 minutes Home Assistant reports it under **Settings > System > Repairs**. That repair clears itself once an adapter or proxy can make connections.
 - Each probe accepts three connections at a time, shared with the Combustion app on each phone and with Displays. If they are all in use and no repeater is in range, close the app on a phone, or bring a repeater into range so that one connection covers every probe.
 - Failed connections are retried after at least a minute, so allow a little time after fixing the cause.
 
 ### Cooking time remaining is unknown
 
-The probe only predicts once a cooking target is set and the probe is inserted in the food. Time remaining then stays unknown until the probe has enough data for a usable prediction.
+- If **Cooking prediction status** and the food safety sensors are unknown too, nothing is reporting them. Check the connection, as described [above](#the-cooking-target-safecook-selects-and-buttons-are-unavailable).
+- Otherwise, set a cooking target and insert the probe in the food. Time remaining stays unknown until the probe has enough data for a usable prediction.
 
 ### Firmware and hardware versions are unknown
 
@@ -401,7 +426,8 @@ They're read over a connection, so they need an adapter or proxy that supports a
 ## Removing the integration
 
 1. Go to **Settings** > **Devices & services**, select **Combustion**, open the three-dot menu, and select **Delete**.
-1. If you installed it by hand, delete the `custom_components/combustion` folder and restart Home Assistant.
+1. If you installed it with HACS, open **Combustion** in HACS and remove it. If you installed it by hand, delete the `custom_components/combustion` folder.
+1. Restart Home Assistant.
 
 To remove a single probe or gauge you no longer use, delete it from its device page. This works for devices that haven't been heard since Home Assistant last started, and aren't linked to your MeatNet Cloud account.
 

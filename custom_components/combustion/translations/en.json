@@ -11,6 +11,10 @@
                 "data": {
                     "email": "Email",
                     "password": "Password"
+                },
+                "data_description": {
+                    "email": "The email address of the linked Combustion app account.",
+                    "password": "The password of that account. It isn't saved."
                 }
             },
             "link_cloud": {
@@ -19,6 +23,10 @@
                 "data": {
                     "email": "Email",
                     "password": "Password"
+                },
+                "data_description": {
+                    "email": "The email address you use to sign in to the Combustion app.",
+                    "password": "The password you use to sign in to the Combustion app. It isn't saved."
                 }
             },
             "unlink_cloud": {
@@ -185,6 +193,15 @@
         "food_safety_timeout": {
             "message": "Probe {probe} did not acknowledge the SafeCook command in time."
         },
+        "invalid_response": {
+            "message": "Probe {probe} may not have received the command: the MeatNet repeater's response couldn't be read. Check the probe before trying again."
+        },
+        "invalid_target": {
+            "message": "The cooking target must be a number."
+        },
+        "entry_not_loaded": {
+            "message": "The Combustion integration isn't loaded. Check it under Settings > Devices & services."
+        },
         "not_a_probe": {
             "message": "Choose a Combustion Predictive Thermometer."
         },
@@ -217,6 +234,9 @@
                 "description": "Read cooking predictions and SafeCook food safety over Bluetooth. Requires an adapter or proxy that supports connections. When a MeatNet repeater (Booster, Display, Giant Grill Gauge, or Engine) is in range, one connection to it covers every probe; otherwise each probe is connected directly, using one of its three connection slots. Cooking targets and SafeCook programs can then be set from Home Assistant.",
                 "data": {
                     "enable_predictions": "Enable cooking predictions and SafeCook"
+                },
+                "data_description": {
+                    "enable_predictions": "Adds cooking target, prediction, and SafeCook entities to each probe. Turning this off removes them, except sensors that a linked MeatNet Cloud account also provides."
                 }
             }
         }
@@ -232,7 +252,7 @@
                 },
                 "product": {
                     "name": "Product",
-                    "description": "The food being cooked. Accepts the same values the food safety product sensor reports for Simplified programs."
+                    "description": "The food being cooked. Accepts the same values the food safety product select shows for Simplified programs."
                 },
                 "serving": {
                     "name": "Serving",
