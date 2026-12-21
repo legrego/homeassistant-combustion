@@ -6,17 +6,20 @@ import asyncio
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from functools import partial
 from time import monotonic
 
 from bleak_retry_connector import BLEAK_RETRY_EXCEPTIONS
 from combustion_ble import (
     COMBUSTION_MANUFACTURER_ID,
+    CombustionProductType,
     ConnectionPlan,
     Device,
     FoodSafe,
     FoodSafeProgram,
     Gauge,
     MeatNet,
+    Node,
     NodeSession,
     Probe,
     ProbeAdvertisement,
@@ -27,12 +30,13 @@ from combustion_ble import (
     plan_connections,
 )
 from homeassistant.components import bluetooth
-from homeassistant.config_entries import ConfigEntry
+from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.event import async_call_later, async_track_time_interval
+from homeassistant.helpers.typing import UNDEFINED
 
 from .cloud import CloudManager
 from .const import (
@@ -104,10 +108,11 @@ class CombustionCoordinator:
         self._device_listeners: list[Callable[[CombustionDevice], None]] = []
         # By device registry identifier, then source.
         self._recorded_revisions: dict[str, dict[str, Revisions]] = {}
+        self._recorded_addresses: dict[str, str] = {}
         # Direct connections being released because the repeater reports their probes. A probe
         # gets no new direct connection until its old session has let go of the probe.
         self._retiring: dict[int, PredictionMonitor] = {}
-        self._retiring_tasks: dict[int, asyncio.Task] = {}
+        self._retiring_tasks: dict[int, asyncio.Task[None]] = {}
         self._handled_times: dict[str, float] = {}
         self._connection_listeners: list[CALLBACK_TYPE] = []
         # SafeCook programs written but not yet reported, by probe serial number.
@@ -198,11 +203,12 @@ class CombustionCoordinator:
         for identity in self.cloud.linked:
             # Other devices' cloud data is unverified, so they are only read over Bluetooth.
             if (serial_number := identity.probe_serial) is not None:
-                status = self.cloud.store.devices.get(identity)
                 self._async_update_probe(
                     serial_number,
-                    # Called before the loop continues.
-                    lambda probe, status=status: probe.async_set_cloud(status),
+                    partial(
+                        ProbeDevice.async_set_cloud,
+                        status=self.cloud.store.devices.get(identity),
+                    ),
                 )
                 linked.add(probe_identifier(serial_number))
         for device in self.devices.values():
@@ -230,6 +236,7 @@ class CombustionCoordinator:
         # Were it reported again later, it would be added afresh.
         del self.devices[identifier]
         self._recorded_revisions.pop(identifier, None)
+        self._recorded_addresses.pop(identifier, None)
         return True
 
     @callback
@@ -247,6 +254,11 @@ class CombustionCoordinator:
 
     @callback
     def _async_add_device(self, device: CombustionDevice) -> None:
+        entry = self.hass.config_entries.async_get_entry(self.config_entry_id)
+        if entry is None or entry.state is ConfigEntryState.UNLOAD_IN_PROGRESS:
+            # Advertisements keep arriving while platforms unload and connections are released.
+            # Entities added then would never be removed, and would block their replacements.
+            return
         self.devices[device.identifier] = device
         self._async_log_availability(device, device.async_add_listener)
         device.async_add_listener(lambda: self._async_record_revisions(device))
@@ -265,6 +277,12 @@ class CombustionCoordinator:
         @callback
         def _async_on_change() -> None:
             nonlocal was_available
+            if (
+                isinstance(device, Node)
+                and device.product_type is CombustionProductType.GAUGE
+            ):
+                # The library also reports it as a gauge, which is logged instead.
+                return
             if device.available == was_available:
                 return
             was_available = device.available
@@ -307,13 +325,37 @@ class CombustionCoordinator:
                 return
             recorded[source] = revisions
             firmware, hardware = revisions
-            changes: dict[str, str] = {}
-            if firmware is not None and firmware != entry.sw_version:
-                changes["sw_version"] = firmware
-            if hardware is not None and hardware != entry.hw_version:
-                changes["hw_version"] = hardware
-            if changes:
-                registry.async_update_device(entry.id, **changes)
+            # Versions the registry already has aren't saved again.
+            registry.async_update_device(
+                entry.id,
+                sw_version=UNDEFINED if firmware is None else firmware,
+                hw_version=UNDEFINED if hardware is None else hardware,
+            )
+
+    @callback
+    def _async_record_address(self, device: CombustionDevice) -> None:
+        """Add the device's own Bluetooth address to the device registry, once it is known.
+
+        Probes heard only through a repeater, or by MeatNet Cloud, have none.
+        """
+        address = None if device.bluetooth is None else device.bluetooth.address
+        if address is None or address == self._recorded_addresses.get(
+            device.identifier
+        ):
+            return
+        registry = dr.async_get(self.hass)
+        entry = registry.async_get_device_by_identifier(
+            (DOMAIN, device.identifier), self.config_entry_id
+        )
+        if entry is None:  # Its entities haven't been added yet.
+            return
+        self._recorded_addresses[device.identifier] = address
+        try:
+            registry.async_update_device(
+                entry.id, new_connections={(dr.CONNECTION_BLUETOOTH, address)}
+            )
+        except dr.DeviceConnectionCollisionError:
+            LOGGER.debug("The address of %s is already another device's", device)
 
     @callback
     def _async_handle_service_info(
@@ -368,6 +410,7 @@ class CombustionCoordinator:
 
         self.meatnet.expire()
         for device in self.devices.values():
+            self._async_record_address(device)
             if isinstance(device, ProbeDevice):
                 # Readings age, and cloud countdowns continue, without any event.
                 device.async_refresh()
@@ -643,6 +686,12 @@ class CombustionCoordinator:
             raise HomeAssistantError(
                 translation_domain=DOMAIN,
                 translation_key=rejected_key,
+                translation_placeholders=placeholders,
+            ) from err
+        except ValueError as err:  # A repeater's response couldn't be read.
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="invalid_response",
                 translation_placeholders=placeholders,
             ) from err
         except TimeoutError as err:

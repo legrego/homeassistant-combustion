@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import voluptuous as vol
+import probatio
 from combustion_ble import Probe
 from homeassistant.const import ATTR_DEVICE_ID
 from homeassistant.core import HomeAssistant, ServiceCall, callback
@@ -11,7 +11,7 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
 
 from .const import DOMAIN, PROBE_MODEL
-from .coordinator import CombustionCoordinator
+from .coordinator import CombustionConfigEntry, CombustionCoordinator
 from .device import ProbeDevice
 from .food_safety import SERVINGS, SETTABLE_PRODUCTS, simplified_program
 
@@ -19,11 +19,13 @@ SERVICE_CONFIGURE_SAFECOOK = "configure_safecook"
 ATTR_PRODUCT = "product"
 ATTR_SERVING = "serving"
 
-CONFIGURE_SAFECOOK_SCHEMA = vol.Schema(
+CONFIGURE_SAFECOOK_SCHEMA = probatio.Schema(
     {
-        vol.Required(ATTR_DEVICE_ID): cv.string,
-        vol.Required(ATTR_PRODUCT): vol.In(SETTABLE_PRODUCTS),
-        vol.Optional(ATTR_SERVING, default="served_immediately"): vol.In(SERVINGS),
+        probatio.Required(ATTR_DEVICE_ID): cv.string,
+        probatio.Required(ATTR_PRODUCT): probatio.In(SETTABLE_PRODUCTS),
+        probatio.Optional(ATTR_SERVING, default="served_immediately"): probatio.In(
+            SERVINGS
+        ),
     }
 )
 
@@ -52,14 +54,21 @@ def _probe_for_device(
     hass: HomeAssistant, device_id: str
 ) -> tuple[CombustionCoordinator, Probe]:
     """Find the probe behind a device, and the coordinator that can command it."""
-    device = dr.async_get(hass).async_get(device_id)
+    device = dr.async_get(hass).async_get(device_id, include_child_devices=False)
     if device is None or device.model != PROBE_MODEL:
         raise ServiceValidationError(
             translation_domain=DOMAIN, translation_key="not_a_probe"
         )
     identifiers = {id for domain, id in device.identifiers if domain == DOMAIN}
-    for entry in hass.config_entries.async_loaded_entries(DOMAIN):
-        coordinator: CombustionCoordinator = entry.runtime_data
+    entries: list[CombustionConfigEntry] = hass.config_entries.async_loaded_entries(
+        DOMAIN
+    )
+    if not entries:
+        raise ServiceValidationError(
+            translation_domain=DOMAIN, translation_key="entry_not_loaded"
+        )
+    for entry in entries:
+        coordinator = entry.runtime_data
         for known in coordinator.devices.values():
             if isinstance(known, ProbeDevice) and known.identifier in identifiers:
                 if not coordinator.enable_predictions:
@@ -70,7 +79,7 @@ def _probe_for_device(
                 if known.bluetooth is None:  # Only reported by MeatNet Cloud.
                     break
                 return coordinator, known.bluetooth
-    # A probe not heard since Home Assistant started, or with the integration not loaded.
+    # A probe not heard since Home Assistant started.
     raise ServiceValidationError(
         translation_domain=DOMAIN,
         translation_key="probe_not_heard",

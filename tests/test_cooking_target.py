@@ -9,7 +9,7 @@ from homeassistant.components.button import SERVICE_PRESS
 from homeassistant.components.number import ATTR_VALUE, SERVICE_SET_VALUE
 from homeassistant.const import ATTR_ENTITY_ID, STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import HomeAssistantError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util.unit_system import US_CUSTOMARY_SYSTEM
 from pytest_homeassistant_custom_component.common import MockConfigEntry
@@ -22,6 +22,7 @@ from tests.test_repeater import (
     SET_PREDICTION,
     connections,  # noqa: F401 - fixture
     enable_predictions,
+    node_response_frame,
     node_status_frame,
     relay,
     stall,
@@ -242,3 +243,39 @@ async def test_controls_need_predictions(hass: HomeAssistant):
     registry = er.async_get(hass)
     assert not registry.async_get_entity_id("number", DOMAIN, TARGET)
     assert not registry.async_get_entity_id("button", DOMAIN, CANCEL)
+
+
+async def test_target_that_is_not_a_number(hass: HomeAssistant, connection):  # noqa: F811
+    """A template that works out to NaN is refused, and the connection is kept."""
+    client, _ = connection
+    entry = await connect_direct(hass, client)
+    sent = client.write_gatt_char.await_count
+    with pytest.raises(ServiceValidationError) as err:
+        await set_target(hass, float("nan"))
+    assert err.value.translation_key == "invalid_target"
+    await tick(hass, entry)
+    assert client.write_gatt_char.await_count == sent
+    client.disconnect.assert_not_awaited()
+    assert get_state(hass, "number", TARGET).state != STATE_UNAVAILABLE
+
+
+async def test_unreadable_repeater_response(hass: HomeAssistant, connections):  # noqa: F811
+    """A response the library can't read raises a translated error."""
+    connections.commands_expected = True
+    entry = await enable_predictions(hass)
+    relay(hass)
+    await hass.async_block_till_done()
+    await tick(hass, entry)
+    connections.emit(NODE_ADDRESS, node_status_frame())
+    await tick(hass, entry)
+
+    async def respond(_characteristic, frame: bytes, response: bool) -> None:
+        # Acknowledgements have no payload.
+        reply = node_response_frame(frame[4], frame[5:9], b"\x00")
+        asyncio.get_running_loop().call_soon(connections.emit, NODE_ADDRESS, reply)
+
+    connections.clients[NODE_ADDRESS].write_gatt_char.side_effect = respond
+    with pytest.raises(HomeAssistantError) as err:
+        await set_target(hass, 60)
+    assert err.value.translation_key == "invalid_response"
+    assert err.value.translation_placeholders == {"probe": "10001CCC"}

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, override
 
 from combustion_ble import Probe
 from homeassistant.core import HomeAssistant, callback
@@ -56,10 +56,12 @@ class CombustionEntity(Entity):
         # the device registry, which keeps the last ones known.
 
     @property
+    @override
     def available(self) -> bool:
         """Whether the device has been reported recently."""
         return self._device.available
 
+    @override
     async def async_added_to_hass(self) -> None:
         """Follow changes to the device."""
         await super().async_added_to_hass()
@@ -83,6 +85,7 @@ class CombustionProbeControl(CombustionEntity):
         self._written_available: bool | None = None
 
     @property
+    @override
     def available(self) -> bool:
         """Whether a running connection can reach the probe. The cloud can't."""
         probe = self._device.bluetooth
@@ -104,11 +107,13 @@ class CombustionProbeControl(CombustionEntity):
         return probe
 
     @callback
-    def async_write_ha_state(self) -> None:
+    @override
+    def _async_write_ha_state(self) -> None:
         """Write the state, remembering the availability written."""
         self._written_available = self.available
-        super().async_write_ha_state()
+        super()._async_write_ha_state()
 
+    @override
     async def async_added_to_hass(self) -> None:
         """Also follow connections starting and ending."""
         await super().async_added_to_hass()

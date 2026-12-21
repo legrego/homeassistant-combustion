@@ -14,6 +14,8 @@ dependencies = [
 
 [dependency-groups]
 lint = ["ruff==0.17.8"]
+# Not part of lint, because it needs Home Assistant and the libraries installed.
+typing = ["mypy==2.3.1"]
 dev = [
     # Keep in step with the homeassistant key in hacs.json.
     "homeassistant==2026.10.4",
@@ -52,6 +54,29 @@ output = "test_results/cov_xml/coverage.xml"
 
 [tool.coverage.json]
 output = "test_results/cov_json/coverage.json"
+
+[tool.mypy]
+# At least as strict as Home Assistant's own settings for integrations in its .strict-typing:
+# https://github.com/home-assistant/core/blob/dev/mypy.ini
+files = ["custom_components/combustion"]
+explicit_package_bases = true
+python_version = "3.14"
+platform = "linux"
+strict = true
+local_partial_types = true
+warn_unreachable = true
+enable_error_code = [
+    "deprecated",
+    "explicit-override",
+    "ignore-without-code",
+    "redundant-self",
+    "truthy-iterable",
+]
+
+[[tool.mypy.overrides]]
+# Components re-export their public names, such as BinarySensorDeviceClass, without marking them.
+module = "homeassistant.*"
+implicit_reexport = true
 
 [tool.pytest.ini_options]
 addopts = [

@@ -3,8 +3,8 @@
 import asyncio
 from time import monotonic
 
+import probatio
 import pytest
-import voluptuous as vol
 from combustion_ble import FoodSafeMode, MeatNet, Serving, SimplifiedProduct
 from combustion_ble.ble_data.food_safe_data import FoodSafeData
 from homeassistant.components.button import SERVICE_PRESS
@@ -293,6 +293,11 @@ async def test_invalid_devices(hass: HomeAssistant):
     assert err.translation_key == "probe_not_heard"
     assert err.translation_placeholders == {"probe": "1234ABCD"}
 
+    # Whether the probe has been heard isn't why this fails.
+    probe = device_id(hass)
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    assert (await call(probe)).translation_key == "entry_not_loaded"
+
 
 @pytest.mark.parametrize(
     "data",
@@ -309,7 +314,7 @@ async def test_invalid_programs(hass: HomeAssistant, data):
     await setup_entry(hass)
     inject_bt_advertisement(hass, service_info(probe_payload()))
     await hass.async_block_till_done()
-    with pytest.raises(vol.Invalid):
+    with pytest.raises(probatio.Invalid):
         await configure(hass, **data)
 
 

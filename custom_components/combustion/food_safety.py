@@ -45,9 +45,8 @@ def _product_option(product: SimplifiedProduct | IntegratedProduct) -> str:
 
 
 PRODUCTS = [
-    _product_option(product)
-    for product_type in _PRODUCT_PREFIXES
-    for product in product_type
+    *map(_product_option, SimplifiedProduct),
+    *map(_product_option, IntegratedProduct),
 ]
 """Every product a probe can report, as options."""
 

@@ -536,8 +536,8 @@ def stalled_unsubscribe(client):
     return started, release
 
 
-async def test_probe_heard_while_unloading_is_not_connected(hass, connection):
-    """Advertisements arriving while connections are released must not start new ones."""
+async def test_probe_heard_while_unloading_is_not_added(hass, connection):
+    """Advertisements arriving while connections are released start nothing new."""
     client, establish = connection
     entry = await setup_entry(hass)
     hass.config_entries.async_update_entry(
@@ -557,11 +557,32 @@ async def test_probe_heard_while_unloading_is_not_connected(hass, connection):
         hass,
         service_info(probe_payload(serial_number=other), address="CC:CC:CC:CC:CC:04"),
     )
+    await asyncio.sleep(0)
     release.set()
     assert await unload
+    await hass.async_block_till_done()
     assert establish.call_count == 1
     assert other not in coordinator.predictions
     assert not client.is_connected
+    # Entities added now would outlive the entry, and stop working ones being added later.
+    registry = er.async_get(hass)
+    core = f"{other:x}--sensor--core"
+    assert registry.async_get_entity_id("sensor", DOMAIN, core) is None
+
+    client.stop_notify.side_effect = None
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    for reading in (20.0, 55.0):
+        inject_bt_advertisement(
+            hass,
+            service_info(
+                probe_payload(serial_number=other, temperatures=[reading] * 8),
+                address="CC:CC:CC:CC:CC:04",
+            ),
+        )
+        await hass.async_block_till_done()
+        assert get_state(hass, "sensor", core).state == str(reading)
+    assert await hass.config_entries.async_unload(entry.entry_id)
 
 
 async def test_unreleased_session_is_cleaned_up_before_reconnecting(

@@ -4,7 +4,7 @@ rules:
   # Bronze
   action-setup:
     status: done
-    comment: async_setup registers combustion.configure_safecook, which validates its probe and reports when the integration isn't ready to reach it. Cooking targets use the standard number.set_value and button.press actions.
+    comment: async_setup registers combustion.configure_safecook, which validates its probe and says when the integration isn't loaded, predictions are off, or the probe can't be reached. Cooking targets use the standard number.set_value and button.press actions.
   appropriate-polling:
     status: exempt
     comment: Readings are pushed by Bluetooth advertisements, optional connected status notifications, and an optional MeatNet Cloud stream. The expiry timer only checks cached data, countdowns, and device availability. Firmware and hardware versions, which advertisements don't carry, are read once a day per online device, through an existing connection where possible.
@@ -16,10 +16,10 @@ rules:
     comment: Shared Bluetooth handling is in coordinator.py, the MeatNet Cloud connection is in cloud.py, the devices entities read from, whichever source reports them, are in device.py, and the base entity is in entity.py.
   config-flow:
     status: done
-    comment: Manual setup and Bluetooth discovery share a confirmation flow. An options flow enables prediction connections, which also set and cancel cooking targets. A reconfigure flow links and unlinks an optional MeatNet Cloud account. Only the session's refresh token, email, and account ID are stored.
+    comment: Manual setup and Bluetooth discovery share a confirmation flow. An options flow enables prediction connections, which also set and cancel cooking targets. A reconfigure flow links and unlinks an optional MeatNet Cloud account. Only the session's refresh token, email, and account ID are stored. Every field has a description.
   config-flow-test-coverage:
     status: done
-    comment: Tests cover setup, discovery, invalid advertisements, duplicate entries, linking and unlinking a cloud account, and reauthentication. CI requires 100% line and branch coverage of config_flow.py.
+    comment: Tests cover setup, discovery, invalid advertisements, duplicate entries, linking and unlinking a cloud account, and reauthentication. Each error a form can show is followed by finishing the flow. CI requires 100% line and branch coverage of config_flow.py.
   dependency-transparency:
     status: done
     comment: >-
@@ -38,19 +38,19 @@ rules:
       Package: https://pypi.org/project/combustion-cloud/0.2.0/.
   docs-actions:
     status: done
-    comment: README.md documents combustion.configure_safecook and its fields, and explains using the entities in standard automations.
+    comment: README.md describes combustion.configure_safecook, with a table of its fields, which are required, and the values they take, and explains using the entities in standard automations.
   docs-conditions:
     status: exempt
     comment: The integration does not provide custom conditions.
   docs-high-level-description:
     status: done
-    comment: README.md describes Combustion thermometers, gauges, passive readings, optional prediction connections, and the optional MeatNet Cloud account.
+    comment: README.md describes Combustion thermometers, gauges, MeatNet, passive readings, optional prediction connections, and the optional MeatNet Cloud account.
   docs-installation-instructions:
     status: done
-    comment: README.md covers Bluetooth prerequisites, installing the custom component, discovery, and manual UI setup.
+    comment: README.md covers Bluetooth prerequisites, installing with HACS or by hand, discovery, and manual UI setup.
   docs-removal-instructions:
     status: done
-    comment: README.md explains deleting the integration and removing manually installed files.
+    comment: README.md explains deleting the integration, and removing its files with HACS or by hand.
   docs-triggers:
     status: exempt
     comment: The integration does not provide custom triggers.
@@ -68,10 +68,10 @@ rules:
     comment: A typed CombustionConfigEntry stores its coordinator in entry.runtime_data.
   test-before-configure:
     status: exempt
-    comment: Devices are discovered at runtime without user-supplied connection details. Discovery advertisements are validated before confirmation. Optional prediction connections are established as direct probes are heard. An optional cloud account is signed in to, and read, before it is linked.
+    comment: Devices are discovered at runtime without user-supplied connection details. Discovery advertisements are validated before confirmation. Optional prediction connections are made as repeaters and probes are heard. An optional cloud account is signed in to, and read, before it is linked.
   test-before-setup:
-    status: exempt
-    comment: There is no device connection or configuration to validate during setup. The integration subscribes to Home Assistant Bluetooth and adds devices as advertisements arrive, including after startup.
+    status: done
+    comment: Setup continues without contacting anything, as devices are expected to be off between cooks. Entities are unavailable until their device is heard, including after startup. A linked MeatNet Cloud account connects in the background, so that no failure stops Bluetooth. A rejected session starts reauthentication, and other failures are logged and retried.
   unique-config-entry:
     status: done
     comment: A single MeatNet unique ID and duplicate checks in both entry points prevent multiple entries for the same network.
@@ -79,10 +79,10 @@ rules:
   # Silver
   action-exceptions:
     status: done
-    comment: Cooking target and SafeCook commands raise a translated HomeAssistantError when no connection reaches the probe, the probe or repeater rejects the command, or it times out. The SafeCook action raises ServiceValidationError for devices that aren't probes, probes not heard yet, and predictions being disabled; the SafeCook selects raise it for programs that can't be written from Home Assistant.
+    comment: Cooking target and SafeCook commands raise a translated HomeAssistantError when no connection reaches the probe, the probe or repeater rejects the command, its response can't be read, or it times out. A cooking target that isn't a number raises ServiceValidationError. So does the SafeCook action for devices that aren't probes, probes not heard yet, predictions being disabled, and the integration not being loaded, and the SafeCook selects for programs that can't be written from Home Assistant.
   config-entry-unloading:
     status: done
-    comment: async_unload_entry unloads both platforms; unload callbacks remove Bluetooth, timer, and platform listeners. Tests cover unloading and reloading with existing and newly discovered devices.
+    comment: async_unload_entry unloads every platform, then releases prediction and revision connections. Unload callbacks remove Bluetooth, timer, cloud, and platform listeners, and the repair issue. Home Assistant cancels the cloud connection's background task. Devices first heard while unloading are ignored, so they leave no entities behind. Tests cover unloading and reloading with existing and newly discovered devices, and devices heard in between.
   docs-configuration-parameters:
     status: done
     comment: README.md documents the predictions option, and linking and unlinking a MeatNet Cloud account.
@@ -97,10 +97,10 @@ rules:
     comment: The manifest lists @legrego as the integration owner.
   log-when-unavailable:
     status: done
-    comment: The coordinator logs at info level once per availability transition. Tests verify one unavailable message and one recovery message despite repeated updates.
+    comment: The coordinator logs at info level once per availability transition of each device, and the cloud manager once per outage of MeatNet Cloud, or again if it worsens. Failures that need the user's attention are warnings. Tests verify one unavailable message and one recovery message despite repeated updates.
   parallel-updates:
     status: done
-    comment: Every platform sets PARALLEL_UPDATES to 0. Read-only entities only update from pushed data; the library matches each command to its response, so commands for several probes can run at once.
+    comment: Every platform sets PARALLEL_UPDATES to 0. Read-only entities only update from pushed data. The library matches a repeater's responses to commands, and sends a probe's direct commands one at a time, so commands for several probes can run at once.
   reauthentication-flow:
     status: done
     comment: A rejected MeatNet Cloud session asks the user to sign in again, without affecting Bluetooth. Bluetooth needs no credentials.
@@ -111,7 +111,7 @@ rules:
   # Gold
   devices:
     status: done
-    comment: Each probe and Giant Grill Gauge is a device with its manufacturer, model, name, and serial number. Firmware and hardware versions are written to the device registry once they have been read, and kept from then on.
+    comment: Each probe and Giant Grill Gauge is a device with its manufacturer, model, name, and serial number. Its Bluetooth address is added as a connection once it has been heard directly, and firmware and hardware versions once they have been read. Both are kept from then on.
   diagnostics:
     status: done
     comment: diagnostics.py describes devices without serial numbers, Bluetooth addresses, or account details. Tests verify that none appear.
@@ -120,19 +120,19 @@ rules:
     comment: The manifest matches Combustion's Bluetooth manufacturer ID, and async_step_bluetooth checks the advertisement before offering setup. Tests cover discovery and unsupported advertisements.
   discovery-update-info:
     status: exempt
-    comment: The single entry covers every device in the MeatNet and stores no addresses. Home Assistant's Bluetooth integration tracks devices' addresses at runtime.
+    comment: There is no network information to update. The single entry covers every device in the MeatNet and uses no stored addresses. Home Assistant's Bluetooth integration tracks devices' addresses at runtime.
   docs-data-update:
     status: done
     comment: README.md explains that devices push readings, when they become unavailable, how versions are read on a schedule, and how often prediction connections and MeatNet Cloud update.
   docs-examples:
     status: done
-    comment: README.md has automations for a finished cook, a cook about to finish, safe food, and a smoker out of range, and a script that starts a cook.
+    comment: README.md has automations for a finished cook, a cook about to finish, safe food, and a smoker out of range, and a script that starts a cook. Each was run against the integration.
   docs-known-limitations:
     status: done
-    comment: README.md lists the SafeCook programs and targets that can't be set from Home Assistant, repeaters without entities, instant read precision, where RSSI is known, and the MeatNet Cloud behavior that hasn't been verified.
+    comment: README.md lists the SafeCook programs and targets that can't be set from Home Assistant, repeaters without entities, gauges needing direct range, alarms and warnings that aren't shown, instant read precision, where RSSI is known, and the MeatNet Cloud behavior that hasn't been verified.
   docs-supported-devices:
     status: done
-    comment: README.md lists the Predictive Thermometer and Giant Grill Gauge, the repeaters that relay them, and the firmware SafeCook needs.
+    comment: README.md lists the Predictive Thermometer and Giant Grill Gauge, the repeaters that relay probes, and what isn't supported.
   docs-supported-functions:
     status: done
     comment: README.md lists every entity for each device, which option adds it, and the configure_safecook action.
@@ -150,7 +150,7 @@ rules:
     comment: Battery, RSSI, and Data source are diagnostic. Controls and the main readings have no category.
   entity-device-class:
     status: done
-    comment: Temperatures, durations, enums, signal strength, and battery use device classes. The log reduction sensors have no matching device class.
+    comment: Temperatures, durations, enums, signal strength, and battery use device classes. The cooking progress and log reduction sensors, the selects, and the buttons have no matching device class.
   entity-disabled-by-default:
     status: done
     comment: The eight thermistor sensors, RSSI, and Data source are disabled by default.
@@ -162,7 +162,7 @@ rules:
     comment: Every HomeAssistantError and ServiceValidationError raised for actions and controls uses a translation key in translations/en.json.
   icon-translations:
     status: done
-    comment: icons.json gives icons to the controls, the enum sensors and each of their states, the select options, the log reduction sensors, and the configure_safecook action. Entities named after a device class keep its icon. Tests check that every translated state and action has an icon, and that Home Assistant loads them.
+    comment: icons.json gives icons to the controls, the enum sensors and each of their states, the select options, the cooking progress and log reduction sensors, and the configure_safecook action. Other entities use their device class's icon. Tests check that every translated state and action has an icon, and that Home Assistant loads them.
   reconfiguration-flow:
     status: done
     comment: The reconfigure flow links a MeatNet Cloud account, or unlinks the one that is linked, which are the only settings the entry's data holds. The options flow only holds the predictions option. Tests cover linking, unlinking, errors, and dialogs open at the same time.
@@ -171,12 +171,15 @@ rules:
     comment: With predictions on, a warning issue is raised when no Bluetooth adapter or proxy can make connections, after 5 minutes for proxies to connect at startup. It clears itself once one can, or when predictions are turned off or the entry is unloaded. Expired MeatNet Cloud sessions use the reauthentication flow instead.
   stale-devices:
     status: done
-    comment: Bluetooth can't tell whether a device is gone for good, so async_remove_config_entry_device lets users remove devices that nothing reports. It refuses devices heard since Home Assistant started, or linked to the MeatNet Cloud account. Tests cover both.
+    comment: async_remove_config_entry_device lets users remove devices that nothing reports. Bluetooth can't tell whether a device is gone for good, and a probe unlinked from the MeatNet Cloud account may still be used over Bluetooth, so neither is removed automatically. It refuses devices heard since Home Assistant started, or linked to the account. Tests cover both.
 
-  # Higher tiers have not been assessed.
   # Platinum
-  async-dependency: todo
+  async-dependency:
+    status: done
+    comment: combustion_cloud uses aiohttp. combustion_ble parses advertisements without any I/O, and its connected sessions use bleak. Neither blocks the event loop or starts threads.
   inject-websession:
     status: done
-    comment: The cloud client uses Home Assistant's shared session.
-  strict-typing: todo
+    comment: The cloud client uses Home Assistant's shared session. combustion_ble makes no HTTP requests.
+  strict-typing:
+    status: done
+    comment: CI runs mypy in strict mode, with the extra checks Home Assistant's .strict-typing enables; see pyproject.toml. The typed CombustionConfigEntry is used throughout, and combustion_ble and combustion_cloud both ship py.typed.

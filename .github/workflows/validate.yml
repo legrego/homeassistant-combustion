@@ -74,6 +74,9 @@ jobs:
               check=True,
           )
           PYTHON
+      - name: Check types
+        # Here rather than in Lint, because it needs Home Assistant and the libraries installed.
+        run: poetry run mypy
       - name: Run tests
         run: poetry run pytest
       - name: Require Bronze and Silver test coverage

@@ -275,6 +275,78 @@ async def test_probe_becomes_unavailable_then_recovers(
     ]
 
 
+async def test_gauge_availability_is_logged_once(
+    hass: HomeAssistant, clock: FakeClock, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A gauge is also a repeater, but each change is only logged for the gauge."""
+    await setup_entry(hass)
+    inject_bt_advertisement(
+        hass,
+        service_info(gauge_payload(), address=GAUGE_ADDRESS, time=time.monotonic()),
+    )
+    await hass.async_block_till_done()
+    await advance(hass, clock, STALE_TIMEOUT + 1)
+    await advance(hass, clock, 1)
+    inject_bt_advertisement(
+        hass,
+        service_info(
+            gauge_payload(temperature=99.0),
+            address=GAUGE_ADDRESS,
+            time=time.monotonic(),
+        ),
+    )
+    await hass.async_block_till_done()
+    messages = [
+        record.getMessage()
+        for record in caplog.records
+        if record.name.startswith("custom_components.combustion")
+        and "available" in record.getMessage()
+    ]
+    assert messages == [
+        f"Gauge(GG00000001) is unavailable: not heard directly or through MeatNet for {STALE_TIMEOUT} seconds",
+        "Gauge(GG00000001) is available again",
+    ]
+
+
+async def test_devices_record_their_address(
+    hass: HomeAssistant, clock: FakeClock, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Devices get a Bluetooth connection once heard directly, never a repeater's."""
+    entry = await setup_entry(hass)
+
+    def connections(identifier: str) -> set[tuple[str, str]]:
+        device = dr.async_get(hass).async_get_device_by_identifier(
+            (DOMAIN, identifier), entry.entry_id
+        )
+        assert device is not None
+        return device.connections
+
+    inject_bt_advertisement(
+        hass, service_info(probe_payload(hop=0), address=NODE_ADDRESS)
+    )
+    inject_bt_advertisement(hass, service_info(gauge_payload(), address=GAUGE_ADDRESS))
+    await hass.async_block_till_done()
+    await advance(hass, clock, 1)
+    assert connections(PROBE) == set()
+    assert connections(GAUGE) == {(dr.CONNECTION_BLUETOOTH, GAUGE_ADDRESS)}
+
+    heard = service_info(probe_payload())
+    inject_bt_advertisement(hass, heard)
+    await hass.async_block_till_done()
+    await advance(hass, clock, 1)
+    expected = {(dr.CONNECTION_BLUETOOTH, heard.address)}
+    assert connections(PROBE) == expected
+
+    # Two devices can't share an address, so the first keeps it.
+    inject_bt_advertisement(hass, service_info(probe_payload(serial_number=0x10002DDD)))
+    await hass.async_block_till_done()
+    await advance(hass, clock, 1)
+    await advance(hass, clock, 1)
+    assert connections(PROBE) == expected
+    assert connections("10002ddd") == set()
+    assert caplog.text.count("is already another device's") == 1
+
+
 async def test_identical_advertisements_keep_probe_available(
     hass: HomeAssistant, clock: FakeClock
 ) -> None:

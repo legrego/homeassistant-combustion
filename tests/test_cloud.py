@@ -439,6 +439,31 @@ async def test_outages_are_logged_once(
     ]
 
 
+async def test_unexpected_errors_are_logged_once(
+    hass: HomeAssistant,
+    cloud: FakeCloud,
+    no_delays: None,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """An unexpected error that keeps happening is logged with one traceback."""
+    cloud.failures["resume"].extend(RuntimeError("Bug") for _ in range(4))
+    entry = await setup_cloud(hass)
+    await cloud.connect()
+    assert entry.runtime_data.cloud.connected
+    assert not cloud.failures["resume"]
+    records = [
+        (record.levelname, record.getMessage())
+        for record in caplog.records
+        if record.name.startswith("custom_components.combustion")
+        and record.levelname != "DEBUG"
+    ]
+    assert records == [
+        ("ERROR", "Unexpected error in the MeatNet Cloud connection"),
+        ("INFO", "MeatNet Cloud is unavailable: RuntimeError"),
+        ("INFO", "MeatNet Cloud is connected again"),
+    ]
+
+
 async def test_retry_delays(hass: HomeAssistant, cloud: FakeCloud) -> None:
     """Outages back off, and errors that retrying won't fix wait longer."""
     entry = await setup_cloud(hass)

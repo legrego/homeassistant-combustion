@@ -1,5 +1,8 @@
 """Test the config flow."""
 
+import json
+from pathlib import Path
+
 import pytest
 from homeassistant.config_entries import SOURCE_BLUETOOTH, SOURCE_USER
 from homeassistant.core import HomeAssistant
@@ -94,6 +97,26 @@ async def test_user_setup(hass: HomeAssistant) -> None:
     assert result["result"].unique_id == MEATNET_UNIQUE_ID
 
 
+async def test_user_setup_while_discovered(hass: HomeAssistant) -> None:
+    """Manual setup works while a discovered device waits to be set up."""
+    await hass.config_entries.flow.async_init(
+        DOMAIN,
+        context={"source": SOURCE_BLUETOOTH},
+        data=service_info(probe_payload()),
+    )
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_USER}
+    )
+    assert result["type"] is FlowResultType.FORM
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], user_input={}
+    )
+    await hass.async_block_till_done()
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    # The discovery has nothing left to offer.
+    assert not hass.config_entries.flow.async_progress_by_handler(DOMAIN)
+
+
 async def test_user_setup_already_setup(hass: HomeAssistant) -> None:
     """Manual setup aborts when the MeatNet is already set up."""
     MockConfigEntry(domain=DOMAIN, unique_id=MEATNET_UNIQUE_ID).add_to_hass(hass)
@@ -102,3 +125,15 @@ async def test_user_setup_already_setup(hass: HomeAssistant) -> None:
     )
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "already_configured"
+
+
+def test_fields_are_described() -> None:
+    """Every form field has a label and a description."""
+    translations = json.loads(
+        Path("custom_components/combustion/translations/en.json").read_text()
+    )
+    for flow in ("config", "options"):
+        for step_id, step in translations[flow]["step"].items():
+            assert step.get("data_description", {}).keys() == (
+                step.get("data", {}).keys()
+            ), step_id

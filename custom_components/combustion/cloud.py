@@ -116,6 +116,8 @@ class CloudManager:
         self._snapshot_wanted = asyncio.Event()
         self._retry_delay = INITIAL_RETRY_DELAY
         self._logged_level = logging.NOTSET
+        self._logged_unexpected = False
+        """Whether an unexpected error has been logged with its traceback in this outage."""
 
     @callback
     def async_start(self) -> None:
@@ -161,8 +163,13 @@ class CloudManager:
                     logging.WARNING if delay == REFUSED_RETRY_DELAY else logging.INFO,
                 )
             except Exception as err:
-                LOGGER.exception("Unexpected error in the MeatNet Cloud connection")
-                self._async_failed(type(err).__name__, logging.DEBUG)
+                LOGGER.log(
+                    logging.DEBUG if self._logged_unexpected else logging.ERROR,
+                    "Unexpected error in the MeatNet Cloud connection",
+                    exc_info=True,
+                )
+                self._logged_unexpected = True
+                self._async_failed(type(err).__name__, logging.INFO)
                 delay = REFUSED_RETRY_DELAY
             with suppress(TimeoutError):
                 async with asyncio.timeout(delay):
@@ -272,10 +279,12 @@ class CloudManager:
             if failures:
                 LOGGER.debug(
                     "Reading MeatNet Cloud devices failed: %s",
-                    ", ".join(f"{type(err).__name__}: {err}" for err in failures),
+                    ", ".join(
+                        f"{type(failure).__name__}: {failure}" for failure in failures
+                    ),
                 )
-                for err in failures:
-                    pause = _respect_rate_limit(err, pause)
+                for failure in failures:
+                    pause = _respect_rate_limit(failure, pause)
                 retry_in = max(delay - pause, 0)
                 delay = min(delay * 2, MAX_RETRY_DELAY)
             else:
@@ -329,6 +338,7 @@ class CloudManager:
         self.connected = True
         self.last_error = None
         self._retry_delay = INITIAL_RETRY_DELAY
+        self._logged_unexpected = False
         if self._logged_level:
             self._logged_level = logging.NOTSET
             LOGGER.info("MeatNet Cloud is connected again")

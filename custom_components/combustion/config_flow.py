@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Any
+from typing import Any, override
 
-import voluptuous as vol
+import probatio
 from combustion_ble import COMBUSTION_MANUFACTURER_ID, parse_advertisement
 from combustion_cloud import (
     AuthenticationError,
@@ -15,7 +15,6 @@ from combustion_cloud import (
 )
 from homeassistant.components.bluetooth import BluetoothServiceInfoBleak
 from homeassistant.config_entries import (
-    ConfigEntry,
     ConfigFlow,
     ConfigFlowResult,
     OptionsFlow,
@@ -38,15 +37,16 @@ from .const import (
     MEATNET_UNIQUE_ID,
     NAME,
 )
+from .coordinator import CombustionConfigEntry
 
 
-def _sign_in_schema(email: str = "") -> vol.Schema:
-    return vol.Schema(
+def _sign_in_schema(email: str = "") -> probatio.Schema:
+    return probatio.Schema(
         {
-            vol.Required(CONF_EMAIL, default=email): TextSelector(
+            probatio.Required(CONF_EMAIL, default=email): TextSelector(
                 TextSelectorConfig(type=TextSelectorType.EMAIL, autocomplete="username")
             ),
-            vol.Required(CONF_PASSWORD): TextSelector(
+            probatio.Required(CONF_PASSWORD): TextSelector(
                 TextSelectorConfig(
                     type=TextSelectorType.PASSWORD, autocomplete="current-password"
                 )
@@ -90,10 +90,14 @@ class CombustionFlowHandler(ConfigFlow, domain=DOMAIN):
 
     @staticmethod
     @callback
-    def async_get_options_flow(config_entry: ConfigEntry) -> CombustionOptionsFlow:
+    @override
+    def async_get_options_flow(
+        config_entry: CombustionConfigEntry,
+    ) -> CombustionOptionsFlow:
         """Offer optional prediction connections."""
         return CombustionOptionsFlow()
 
+    @override
     async def async_step_bluetooth(
         self, discovery_info: BluetoothServiceInfoBleak
     ) -> ConfigFlowResult:
@@ -108,11 +112,13 @@ class CombustionFlowHandler(ConfigFlow, domain=DOMAIN):
         self.context["title_placeholders"] = {"name": NAME}
         return await self.async_step_confirm()
 
+    @override
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Handle setup started by the user."""
-        await self.async_set_unique_id(MEATNET_UNIQUE_ID)
+        # A discovered device waiting to be set up doesn't prevent it.
+        await self.async_set_unique_id(MEATNET_UNIQUE_ID, raise_on_progress=False)
         self._abort_if_unique_id_configured()
         return await self.async_step_confirm()
 
@@ -225,9 +231,9 @@ class CombustionOptionsFlow(OptionsFlow):
             return self.async_create_entry(data=user_input)
         return self.async_show_form(
             step_id="init",
-            data_schema=vol.Schema(
+            data_schema=probatio.Schema(
                 {
-                    vol.Optional(
+                    probatio.Optional(
                         CONF_ENABLE_PREDICTIONS,
                         default=self.config_entry.options.get(
                             CONF_ENABLE_PREDICTIONS, False

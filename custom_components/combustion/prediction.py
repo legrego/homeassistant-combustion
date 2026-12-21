@@ -11,7 +11,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Callable, Coroutine
 from time import monotonic
-from typing import Any
+from typing import Any, override
 
 from bleak.backends.device import BLEDevice
 from bleak_retry_connector import (
@@ -72,7 +72,7 @@ class _ConnectionMonitor:
         self.hass = hass
         self._meatnet = meatnet
         self._retry_at = 0.0
-        self._task: asyncio.Task | None = None
+        self._task: asyncio.Task[None] | None = None
         self._closed = False
         self._session: Session | None = None
         """The session whose subscriptions are running, if any."""
@@ -214,8 +214,8 @@ class _ConnectionMonitor:
 
     async def _async_session(self, device: BLEDevice) -> bool:
         """Run one session until it disconnects. Return whether its subscriptions started."""
-        client = None
-        session = None
+        client: BleakClientWithServiceCache | None = None
+        session: Session | None = None
         subscribed = False
         disconnected = asyncio.Event()
 
@@ -329,9 +329,11 @@ class PredictionMonitor(_ConnectionMonitor):
             self._async_end_session()
             raise
 
+    @override
     def _name(self) -> str:
         return self._probe.serial_number_string
 
+    @override
     def _create_session(
         self, client: BleakClientWithServiceCache, address: str
     ) -> ProbeSession:
@@ -341,9 +343,11 @@ class PredictionMonitor(_ConnectionMonitor):
 class RepeaterMonitor(_ConnectionMonitor):
     """Connect to one MeatNet repeater, which relays predictions for every probe it reaches."""
 
+    @override
     def _name(self) -> str:
         return "Combustion repeater"
 
+    @override
     def _create_session(
         self, client: BleakClientWithServiceCache, address: str
     ) -> NodeSession:
@@ -468,14 +472,17 @@ class RevisionMonitor(_ConnectionMonitor):
         finally:
             self._task = None
 
+    @override
     async def _async_connected(
         self, session: Session, disconnected: asyncio.Event
     ) -> None:
         await self._async_run_reads(session, disconnected)
 
+    @override
     def _name(self) -> str:
         return "Combustion revisions"
 
+    @override
     def _create_session(
         self, client: BleakClientWithServiceCache, address: str
     ) -> Session:

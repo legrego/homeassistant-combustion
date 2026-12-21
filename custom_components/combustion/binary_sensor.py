@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import override
+
 from homeassistant.components.binary_sensor import (
     BinarySensorDeviceClass,
     BinarySensorEntity,
@@ -47,6 +49,7 @@ class CombustionBatterySensor(CombustionEntity, BinarySensorEntity):
     """Whether a device's battery is low."""
 
     @property
+    @override
     def is_on(self) -> bool | None:
         """Return whether the battery is low."""
         return self._device.low_battery

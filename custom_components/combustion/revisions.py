@@ -102,14 +102,11 @@ class RevisionScheduler:
             return
         self._monitor.async_retry_cleanup()
         now = monotonic()
-        due: list[RevisionDevice] = [
-            device
-            for device in (
-                *self._meatnet.probes.values(),
-                *self._meatnet.gauges.values(),
-            )
-            if self._due(device, now)
+        devices: list[RevisionDevice] = [
+            *self._meatnet.probes.values(),
+            *self._meatnet.gauges.values(),
         ]
+        due = [device for device in devices if self._due(device, now)]
         if not due:
             return
         uncovered = [
